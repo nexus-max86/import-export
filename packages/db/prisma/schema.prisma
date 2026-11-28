@@ -66,19 +66,19 @@ model User {
 }
 
 model Session {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
   /// SHA-256 du jeton ; le jeton lui-même n'est jamais stocké.
-  tokenHash  String    @unique @map("token_hash")
-  userAgent  String?   @map("user_agent")
+  tokenHash     String    @unique @map("token_hash")
+  userAgent     String?   @map("user_agent")
   /// Empreinte salée de l'adresse IP (jamais l'IP en clair).
-  ipHash     String?   @map("ip_hash")
-  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  ipHash        String?   @map("ip_hash")
+  lastSeenAt    DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
   /// Double authentification validée pour CETTE session (exigée pour l'administration).
   mfaVerifiedAt DateTime? @map("mfa_verified_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -812,6 +812,7 @@ model OrderItem {
   order         Order               @relation(fields: [orderId], references: [id])
   supplierItems SupplierOrderItem[]
   parcelItems   ParcelItem[]
+  receipts      ItemReceipt[]
 
   @@index([orderId])
   @@map("order_items")
@@ -1299,4 +1300,46 @@ model DisputeMessage {
 
   @@index([disputeId, createdAt])
   @@map("dispute_messages")
+}
+
+/// Entrepôt du commissionnaire (R-3) : lieu où les articles sont reçus et contrôlés.
+model Warehouse {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String
+  city           String?
+  address        String?
+  isActive       Boolean  @default(true) @map("is_active")
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  receipts ItemReceipt[]
+
+  @@index([organizationId])
+  @@map("warehouses")
+}
+
+/// Contrôle d'articles reçus (R-3) : quantité contrôlée, état, entrepôt et emplacement.
+/// Ajout seul : ni modification ni suppression ; une correction est un nouveau contrôle.
+model ItemReceipt {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  warehouseId     String   @map("warehouse_id") @db.Uuid
+  orderItemId     String   @map("order_item_id") @db.Uuid
+  supplierOrderId String?  @map("supplier_order_id") @db.Uuid
+  quantity        Int
+  condition       String
+  location        String?
+  note            String?
+  recordedBy      String   @map("recorded_by") @db.Uuid
+  recordedAt      DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id])
+
+  @@index([organizationId, recordedAt])
+  @@index([orderItemId])
+  @@index([warehouseId])
+  @@map("item_receipts")
 }

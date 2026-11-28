@@ -35,6 +35,8 @@ export const TENANT_TABLES: { table: string; orgColumn: string }[] = [
   { table: 'shipment_events', orgColumn: 'organization_id' },
   { table: 'disputes', orgColumn: 'organization_id' },
   { table: 'dispute_messages', orgColumn: 'organization_id' },
+  { table: 'warehouses', orgColumn: 'organization_id' },
+  { table: 'item_receipts', orgColumn: 'organization_id' },
 ];
 
 /** Données personnelles d'un utilisateur : seul leur propriétaire y accède. */

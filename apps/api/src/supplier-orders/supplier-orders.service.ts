@@ -15,6 +15,7 @@ import {
   type SupplierOrderInfo,
   type SupplierOrderInput,
 } from '@konzia/shared';
+import { WarehouseService } from '../warehouse/warehouse.service';
 import { AuditService } from '../audit/audit.service';
 import { FilesService } from '../files/files.service';
 import { purchaseBlockReason } from '../orders/orders.service';
@@ -95,6 +96,7 @@ export class SupplierOrdersService {
     private readonly files: FilesService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly warehouse: WarehouseService,
   ) {}
 
   async create(
@@ -293,6 +295,10 @@ export class SupplierOrdersService {
     input: ReceiveInput,
   ): Promise<SupplierOrderInfo> {
     const arrived = new Set<string>();
+    for (const r of input.items)
+      if (input.warehouseId && r.condition && r.condition !== 'ok' && !r.note?.trim())
+        throw new BadRequestException('Décrivez le problème constaté (endommagé ou incomplet).');
+    const controls: Parameters<WarehouseService['recordControls']>[5] = [];
     const info = await this.db.run(userId, async (tx) => {
       const so = await this.find(tx, org, id);
       if (so.status === 'cancelled' || so.status === 'refunded')
@@ -323,7 +329,18 @@ export class SupplierOrdersService {
         });
         line.qtyReceived = r.qtyReceived;
         if (delta > 0) arrived.add(r.orderItemId);
+        // Contrôle à la réception (R-3) : les unités nouvellement reçues, dans l'entrepôt choisi.
+        if (delta > 0 && input.warehouseId)
+          controls.push({
+            orderItemId: r.orderItemId,
+            quantity: delta,
+            condition: r.condition ?? 'ok',
+            location: r.location ?? null,
+            note: r.note ?? null,
+          });
       }
+      if (input.warehouseId && controls.length > 0)
+        await this.warehouse.recordControls(tx, userId, org, input.warehouseId, id, controls);
       const all = [...byItem.values()];
       const status = all.every((l) => l.qtyReceived === l.qtyPurchased)
         ? 'received'

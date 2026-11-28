@@ -26,8 +26,19 @@ export type SupplierOrderInput = z.infer<typeof SupplierOrderSchema>;
 
 export const ReceiveSchema = z.object({
   items: z
-    .array(z.object({ orderItemId: z.uuid(), qtyReceived: z.number().int().min(0).max(10000) }))
+    .array(
+      z.object({
+        orderItemId: z.uuid(),
+        qtyReceived: z.number().int().min(0).max(10000),
+        /** Contrôle à la réception (R-3), pris en compte seulement avec `warehouseId`. */
+        condition: z.enum(['ok', 'damaged', 'incomplete']).optional(),
+        location: z.string().trim().max(60).nullable().optional(),
+        note: z.string().trim().max(500).nullable().optional(),
+      }),
+    )
     .min(1),
+  /** Entrepôt de réception : les unités nouvellement reçues y sont enregistrées comme contrôlées. */
+  warehouseId: z.uuid().optional(),
 });
 export type ReceiveInput = z.infer<typeof ReceiveSchema>;
 

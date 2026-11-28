@@ -13,6 +13,7 @@ import {
   UserCog,
   Users,
   Wallet,
+  Warehouse,
 } from 'lucide-react';
 import { ScrollNav, SideNav, type NavGroup } from '@/components/nav';
 import { NotificationBell } from '@/components/notifications';
@@ -26,6 +27,7 @@ const GROUPS: NavGroup[] = [
       { href: '/pro/demandes', label: 'Demandes', icon: Inbox },
       { href: '/pro/commandes', label: 'Commandes', icon: Package },
       { href: '/pro/achats', label: 'Achats', icon: ShoppingBag },
+      { href: '/pro/entrepot', label: 'Entrepôt', icon: Warehouse },
       { href: '/pro/colis', label: 'Colis', icon: Boxes },
       { href: '/pro/expeditions', label: 'Expéditions', icon: Plane },
     ],

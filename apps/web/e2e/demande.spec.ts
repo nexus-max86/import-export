@@ -208,6 +208,14 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await pro.getByRole('button', { name: 'Enregistrer la règle' }).click();
   await expect(pro.getByText('Règle d’achat modifiée')).toBeVisible();
 
+  // --- Entrepôt (R-3) : créé avant la réception, pour contrôler les articles à leur arrivée ---
+  await pro.getByRole('link', { name: 'Entrepôt', exact: true }).click();
+  await pro.getByRole('tab', { name: /Entrepôts/ }).click();
+  await pro.getByLabel('Nom').fill('Entrepôt Guangzhou');
+  await pro.getByLabel('Ville (facultatif)').fill('Guangzhou');
+  await pro.getByRole('button', { name: 'Créer l’entrepôt' }).click();
+  await expect(pro.getByText('Entrepôt créé.')).toBeVisible();
+
   // --- Achat groupé chez un vendeur : articles de deux commandes dans un même panier ---
   await pro.getByRole('link', { name: 'Achats', exact: true }).click();
   await pro.getByRole('checkbox', { name: /Acheter Robe/ }).check();
@@ -223,10 +231,21 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await shot(pro, '09-pro-achats');
   await pro.getByRole('button', { name: /SHEIN/ }).first().click();
   await pro.getByRole('button', { name: 'Réception à l’entrepôt' }).click();
+  await expect(pro.getByLabel('Entrepôt de réception')).toHaveValue(/.+/);
   await pro.getByRole('button', { name: 'Enregistrer la réception' }).click();
   await expect(pro.getByText('Réception enregistrée.')).toBeVisible();
   await expect(pro.getByRole('dialog').getByText('Reçu', { exact: true })).toBeVisible();
   await pro.keyboard.press('Escape');
+  // Les articles reçus sont contrôlés et disponibles dans l'entrepôt.
+  await pro.getByRole('link', { name: 'Entrepôt', exact: true }).click();
+  await expect(pro.getByRole('tab', { name: /À contrôler\s*0/ })).toBeVisible();
+  await pro.getByRole('tab', { name: /Disponibles/ }).click();
+  await expect(
+    pro.getByRole('button', {
+      name: /Chaussures de sécurité.*3 contrôlé\(s\).*Entrepôt Guangzhou/,
+    }),
+  ).toBeVisible();
+  await shot(pro, '09b-pro-entrepot');
 
   // Le client voit l'avancement, jamais le coût réel ni la boutique.
   await client.reload();
