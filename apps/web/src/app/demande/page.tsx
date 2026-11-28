@@ -29,7 +29,9 @@ export default function NewRequestPage() {
       setDraft(await api<RequestDetail | null>('/requests/draft'));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401)
-        router.replace('/connexion?suite=/demande');
+        router.replace(
+          `/connexion?suite=${encodeURIComponent(`/demande${window.location.search}`)}`,
+        );
     }
   }, [router]);
 
@@ -95,6 +97,12 @@ function AddItem({ onAdded }: { onAdded: (d: RequestDetail) => void }) {
   const [manual, setManual] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+
+  // Lien venu de la recherche (/recherche → /demande?lien=…) : prérempli, le client le lit lui-même.
+  useEffect(() => {
+    const lien = new URLSearchParams(window.location.search).get('lien');
+    if (lien) setUrl(lien.slice(0, 2048));
+  }, []);
 
   async function read(e: FormEvent) {
     e.preventDefault();

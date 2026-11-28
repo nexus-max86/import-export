@@ -87,6 +87,8 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
+      # Pages publiques rendues côté serveur : lecture de l'API par le réseau interne.
+      API_ORIGIN: http://${KONZIA_ENV}-api:3001
     networks:
       edge:
         aliases: ['${KONZIA_ENV}-web']

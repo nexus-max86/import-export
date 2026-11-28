@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { QuoteCard } from '@/components/quote-card';
+import { QuoteComparison } from '@/components/quote-comparison';
 import { RequestItems } from '@/components/request-items';
 import { StatusPill } from '@/components/status-pill';
 import { Button, Card, Notice, PageLoading } from '@/components/ui';
@@ -48,7 +49,9 @@ export default function RequestPage() {
 
   const open = ['sent', 'partially_quoted', 'quoted'].includes(r.status);
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-10">
+    <main
+      className={`mx-auto flex w-full flex-col gap-5 px-4 py-10 ${quotes.length > 1 ? 'max-w-5xl' : 'max-w-2xl'}`}
+    >
       <ClientHeader />
       <Link href="/demandes" className="text-sm font-semibold text-primary underline">
         ← Mes demandes
@@ -59,23 +62,27 @@ export default function RequestPage() {
         </h1>
         <StatusPill tone={requestTone(r.status)}>{REQUEST_STATUS_LABELS[r.status]}</StatusPill>
       </div>
+      {quotes.length > 1 && <QuoteComparison quotes={quotes} />}
       {quotes.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="font-display text-lg font-bold">
-            {quotes.length > 1 ? `Comparer les ${quotes.length} devis` : 'Devis reçu'}
+            {quotes.length > 1 ? `Détail des ${quotes.length} devis` : 'Devis reçu'}
           </h2>
           <p className="text-sm text-muted">
             Chaque devis vient d’un commissionnaire différent ; chaque devis accepté devient une
             commande séparée.
           </p>
-          {quotes.map((q) => (
-            <QuoteCard
-              key={q.id}
-              quote={q}
-              onAccepted={(orderId) => router.push(`/commandes/${orderId}`)}
-              onChanged={() => void loadQuotes()}
-            />
-          ))}
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            {quotes.map((q) => (
+              <div key={q.id} id={`devis-${q.id}`} className="scroll-mt-6">
+                <QuoteCard
+                  quote={q}
+                  onAccepted={(orderId) => router.push(`/commandes/${orderId}`)}
+                  onChanged={() => void loadQuotes()}
+                />
+              </div>
+            ))}
+          </div>
         </section>
       )}
       <Card>
