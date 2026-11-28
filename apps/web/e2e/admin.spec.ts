@@ -35,7 +35,15 @@ test('écran 10 : un administrateur active sa MFA puis approuve un commissionnai
   await page.getByLabel('Code à 6 chiffres').fill(totp(secret));
   await page.getByRole('button', { name: 'Activer' }).click();
   await expect(page.getByRole('heading', { name: 'Vue globale' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'À traiter' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Examiner le prochain' })).toBeVisible();
   await shot(page, '14-admin-vue-globale');
+
+  // File des vérifications : le dossier envoyé est dans « À examiner ».
+  await page.getByRole('link', { name: 'Vérifications', exact: true }).click();
+  await page.getByLabel('Nom du commissionnaire').fill(orgName);
+  await page.getByRole('button', { name: 'Chercher' }).click();
+  await expect(page.getByRole('link', { name: orgName })).toBeVisible();
 
   // Dossier à vérifier → fiche → pièces → approbation.
   await page.getByRole('link', { name: 'Commissionnaires', exact: true }).click();
@@ -48,7 +56,15 @@ test('écran 10 : un administrateur active sa MFA puis approuve un commissionnai
   await shot(page, '15-admin-ecran-10');
   await expect(page.getByText('Approuvé', { exact: false }).first()).toBeVisible();
 
-  // Le journal montre la décision.
+  // Le journal montre la décision, filtrable par type d'objet.
   await page.getByRole('link', { name: 'Journal' }).click();
   await expect(page.getByText('admin.organization_approved').first()).toBeVisible();
+  await page.getByLabel('Objet').selectOption({ label: 'Organisation' });
+  await expect(page.getByText('admin.organization_approved').first()).toBeVisible();
+
+  // Santé : sondes réelles et configuration en vigueur.
+  await page.getByRole('link', { name: 'Santé', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Santé de la plateforme' })).toBeVisible();
+  await expect(page.getByText('Opérationnelle').first()).toBeVisible();
+  await shot(page, '16-admin-sante');
 });

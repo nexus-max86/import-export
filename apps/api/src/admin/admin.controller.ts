@@ -14,6 +14,7 @@ import {
   AdminDecisionSchema,
   AdminListQuerySchema,
   type AdminAuditRow,
+  type AdminHealth,
   type AdminListQuery,
   type AdminOrderRow,
   type AdminOrganizationDetail,
@@ -108,6 +109,11 @@ export class AdminController {
   @Get('overview')
   overview(@Auth() auth: AuthContext): Promise<AdminOverview> {
     return this.admin.overview(auth.userId);
+  }
+
+  @Get('health')
+  health(@Auth() auth: AuthContext): Promise<AdminHealth> {
+    return this.admin.health(auth.userId);
   }
 
   @Get('users')

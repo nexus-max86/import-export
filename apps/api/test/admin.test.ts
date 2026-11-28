@@ -65,6 +65,40 @@ describe('Console d’administration', () => {
     await admin.agent.get('/api/admin/orders?pageSize=500').expect(400);
   });
 
+  it('tendances sur 8 semaines, prochaine action, santé et filtres du journal', async () => {
+    const o = await admin.agent.get('/api/admin/overview').expect(200);
+    expect(o.body.weekly).toHaveLength(8);
+    const thisWeek = o.body.weekly.at(-1);
+    expect(thisWeek).toMatchObject({ signups: 3, requests: 1, orders: 1 });
+    expect(o.body.queue).toEqual({
+      nextVerificationOrgId: null,
+      oldestVerificationHours: null,
+      nextDisputeId: null,
+    });
+
+    const h = await admin.agent.get('/api/admin/health').expect(200);
+    expect(h.body).toMatchObject({
+      environment: 'test',
+      database: 'ok',
+      redis: 'ok',
+      emails: { transport: 'fake' },
+      errorReporting: false,
+    });
+    expect(h.body.emails.queued).toEqual(expect.any(Number));
+    expect(JSON.stringify(h.body)).not.toMatch(/HASH_SALT|FILES_ENCRYPTION|password/i);
+    await kaseba.agent.get('/api/admin/health').expect(403);
+
+    const byType = await admin.agent.get('/api/admin/audit?entityType=overview').expect(200);
+    expect(
+      byType.body.items.every((a: { entityType: string }) => a.entityType === 'overview'),
+    ).toBe(true);
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    const none = await admin.agent
+      .get(`/api/admin/audit?from=${encodeURIComponent(future)}`)
+      .expect(200);
+    expect(none.body.total).toBe(0);
+  });
+
   it('chaque lecture est journalisée, avec l’organisation consultée', async () => {
     await admin.agent.get('/api/admin/overview').expect(200);
     await admin.agent.get(`/api/admin/orders?organizationId=${orgK}`).expect(200);
