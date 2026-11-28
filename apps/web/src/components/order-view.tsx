@@ -11,6 +11,7 @@ export const EVENT_LABELS: Record<string, string> = {
   adjustment_rejected: 'Ajustement refusé',
   adjustment_cancelled: 'Ajustement annulé',
   purchase_rule_changed: 'Règle d’achat modifiée',
+  handover_confirmed: 'Remise confirmée (code du client vérifié)',
 };
 
 export function OrderView({ order }: { order: OrderDetail }) {

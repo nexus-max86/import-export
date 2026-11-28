@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -581,6 +583,51 @@ export class OrdersService {
     );
   }
 
+  /**
+   * Remise au client (D-2) : le commissionnaire saisit le code donné par le client. La base
+   * vérifie (fonction verify_handover_code) sans jamais révéler le code ; les essais ratés
+   * sont comptés même quand la requête échoue, d'où la décision prise hors transaction.
+   */
+  async confirmHandover(
+    userId: string,
+    org: OrgContext,
+    orderId: string,
+    code: string,
+  ): Promise<OrderDetail> {
+    const result = await this.db.run(userId, async (tx) => {
+      const order = await tx.order.findFirst({
+        where: { id: orderId, organizationId: org.organizationId },
+        select: { id: true, status: true },
+      });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.status === 'cancelled') return 'cancelled' as const;
+      const [r] = await tx.$queryRaw<{ result: string }[]>`
+        SELECT verify_handover_code(${orderId}::uuid, ${code}) AS result`;
+      if (r?.result === 'ok')
+        await this.audit.record(tx, {
+          actorUserId: userId,
+          actorRole: org.role,
+          organizationId: org.organizationId,
+          action: 'order.handover_confirmed',
+          entityType: 'order',
+          entityId: orderId,
+        });
+      return (r?.result ?? 'none') as 'ok' | 'already' | 'wrong' | 'locked' | 'none';
+    });
+    if (result === 'cancelled') throw new ConflictException('Commande annulée.');
+    if (result === 'already') throw new ConflictException('Remise déjà confirmée.');
+    if (result === 'none')
+      throw new BadRequestException('Ce client n’a pas de compte Konzia : pas de code de remise.');
+    if (result === 'wrong')
+      throw new BadRequestException('Code incorrect : demandez au client de le relire.');
+    if (result === 'locked')
+      throw new HttpException(
+        'Trop d’essais : réessayez dans 15 minutes, avec le code affiché chez le client.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    return this.getForOrg(userId, org, orderId);
+  }
+
   getForOrg(userId: string, org: OrgContext, orderId: string): Promise<OrderDetail> {
     return this.db.run(userId, (tx) =>
       this.detail(tx, { id: orderId, organizationId: org.organizationId }),
@@ -703,7 +750,25 @@ export class OrdersService {
       where: { id: o.quoteId },
       select: { quoteRequestId: true },
     });
+    // Code de remise : lu par le client seul (RLS) ; côté commissionnaire, seule la
+    // confirmation (événement de la commande) est connue.
+    const confirmed = o.events.find((e) => e.type === 'handover_confirmed');
+    let handover: OrderDetail['handover'] = null;
+    if (o.customerUserId !== null) {
+      if (opts.forCustomer) {
+        const h = await tx.orderHandoverCode.findUnique({
+          where: { orderId: o.id },
+          select: { code: true, verifiedAt: true },
+        });
+        if (h)
+          handover = {
+            code: h.verifiedAt ? null : h.code,
+            verifiedAt: h.verifiedAt?.toISOString() ?? null,
+          };
+      } else handover = { code: null, verifiedAt: confirmed?.at.toISOString() ?? null };
+    }
     return {
+      handover,
       ...summary!,
       agreedTotalAmount: Number(o.agreedTotalAmount),
       quoteVersionNo: version?.versionNo ?? 0,

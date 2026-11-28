@@ -324,6 +324,20 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await expect(client.getByText('Patrick', { exact: false })).toHaveCount(0);
   await shot(client, '12-client-suivi-colis');
 
+  // --- Code de remise (D-2) : le client le voit ; le commissionnaire le saisit sans le connaître ---
+  await expect(client.getByRole('heading', { name: 'Code de remise' })).toBeVisible();
+  const code = (await client.locator('p[aria-label^="Code de remise"]').textContent())!.trim();
+  expect(code).toMatch(/^\d{4}$/);
+  const orderId = client.url().match(/commandes\/([0-9a-f-]{36})/)![1];
+  await pro.goto(`/pro/commandes/${orderId}`);
+  await expect(pro.getByText(code, { exact: true })).toHaveCount(0);
+  await pro.getByLabel('Code donné par le client').fill(code);
+  await pro.getByRole('button', { name: 'Vérifier le code' }).click();
+  await expect(pro.getByText(/Remise confirmée par le code du client/)).toBeVisible();
+  await shot(pro, '12b-pro-remise-confirmee');
+  await client.reload();
+  await expect(client.getByText(/Remise confirmée par votre code/)).toBeVisible();
+
   // --- Notifications du client : chaque étape importante, sans rien demander ---
   await client.getByRole('link', { name: /^Notifications/ }).click();
   await expect(client.getByRole('button', { name: /Colis expédié/ })).toBeVisible();

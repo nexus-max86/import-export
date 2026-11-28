@@ -788,6 +788,8 @@ model Order {
   adjustments OrderAdjustment[]
   payments    Payment[]
 
+  handoverCode OrderHandoverCode?
+
   @@index([organizationId, status])
   @@index([customerUserId])
   @@map("orders")
@@ -1342,4 +1344,23 @@ model ItemReceipt {
   @@index([orderItemId])
   @@index([warehouseId])
   @@map("item_receipts")
+}
+
+/// Code de remise (D-2) : 4 chiffres donnés au client, saisis par le commissionnaire à la remise.
+/// Lisible seulement par le client (RLS) ; vérifié par la fonction verify_handover_code.
+model OrderHandoverCode {
+  orderId        String    @id @map("order_id") @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  customerUserId String    @map("customer_user_id") @db.Uuid
+  code           String
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until") @db.Timestamptz(3)
+  verifiedAt     DateTime? @map("verified_at") @db.Timestamptz(3)
+  verifiedBy     String?   @map("verified_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "ohc_order_fkey")
+
+  @@index([organizationId])
+  @@map("order_handover_codes")
 }

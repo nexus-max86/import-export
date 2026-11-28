@@ -154,7 +154,21 @@ export interface OrderDetail extends OrderSummary {
     note: string | null;
     at: string;
   }[];
+  /**
+   * Code de remise (D-2), pour un client avec compte : le client voit son code tant que la
+   * remise n'est pas confirmée ; le commissionnaire ne le voit jamais (code toujours nul).
+   * Nul pour un client géré, qui n'a pas de code.
+   */
+  handover: { code: string | null; verifiedAt: string | null } | null;
 }
+
+export const HandoverSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{4}$/, 'Le code de remise a 4 chiffres.'),
+});
+export type HandoverInput = z.infer<typeof HandoverSchema>;
 
 export const PURCHASE_RULES = ['full_payment', 'deposit', 'own_funds'] as const;
 export type PurchaseRule = (typeof PURCHASE_RULES)[number];

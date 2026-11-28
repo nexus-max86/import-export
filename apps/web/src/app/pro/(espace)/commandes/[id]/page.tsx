@@ -4,6 +4,7 @@ import type { OrderDetail } from '@konzia/shared';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { OrgHandoverCard } from '@/components/handover';
 import { OrgOrderActions } from '@/components/order-actions';
 import { OrderView } from '@/components/order-view';
 import { OrgOrderPayments } from '@/components/payments';
@@ -37,6 +38,7 @@ export default function ProOrderPage() {
         <>
           <OrderView order={order} />
           <OrgOrderActions org={org} order={order} onChange={setOrder} />
+          <OrgHandoverCard org={org} order={order} onChange={setOrder} />
           <OrgWhatsAppCard key={`${order.status}-${order.netPaid}`} order={order} />
           <PurchaseRuleCard
             key={`${order.purchaseRule}-${order.depositBps}`}

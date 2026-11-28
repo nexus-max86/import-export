@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CustomerOrderActions } from '@/components/order-actions';
+import { CustomerHandoverCode } from '@/components/handover';
 import { OrderView } from '@/components/order-view';
 import { CustomerPayments } from '@/components/payments';
 import { CustomerTracking } from '@/components/tracking';
@@ -36,6 +37,7 @@ export default function OrderPage() {
       {order && (
         <>
           <OrderView order={order} />
+          <CustomerHandoverCode order={order} />
           <CustomerTracking key={order.status} orderId={order.id} />
           <CustomerWhatsAppButton order={order} />
           <OpenDisputeCard orderId={order.id} />

@@ -39,6 +39,14 @@ export const TENANT_TABLES: { table: string; orgColumn: string }[] = [
   { table: 'item_receipts', orgColumn: 'organization_id' },
 ];
 
+/**
+ * Tables rattachées à une organisation mais lisibles par le seul client de la commande : le
+ * commissionnaire n'y a pas accès (code de remise, D-2). Couvertes par test/handover.test.ts.
+ */
+export const CUSTOMER_ONLY_TABLES: { table: string; orgColumn: string; userColumn: string }[] = [
+  { table: 'order_handover_codes', orgColumn: 'organization_id', userColumn: 'customer_user_id' },
+];
+
 /** Données personnelles d'un utilisateur : seul leur propriétaire y accède. */
 export const USER_TABLES: { table: string; userColumn: string }[] = [
   { table: 'customer_profiles', userColumn: 'user_id' },

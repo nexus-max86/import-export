@@ -268,6 +268,12 @@ describe('Cycle de vie des commandes', () => {
       .get(`/api/org/orders/${managedOrder}`)
       .set(...asOrg(orgK))
       .expect(200);
+    // Client géré : pas de compte, donc pas de code de remise (D-2).
+    expect(detail.body.handover).toBeNull();
+    await kaseba.agent
+      .post(`/api/org/orders/${managedOrder}/handover`, { code: '1234' })
+      .set(...asOrg(orgK))
+      .expect(400);
     expect(detail.body).toMatchObject({
       customerHasAccount: false,
       finalAmount: 7500,
