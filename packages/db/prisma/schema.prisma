@@ -1364,3 +1364,21 @@ model OrderHandoverCode {
   @@index([organizationId])
   @@map("order_handover_codes")
 }
+
+/// Tarifs publiés (R-10) : prix indicatif au kilo et délai par mode de transport, visibles sur
+/// le profil public. Indicatifs : le devis reste la seule base de la commande.
+model OrganizationRate {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  mode            String
+  pricePerKg      BigInt   @map("price_per_kg")
+  currency        String
+  leadTimeMinDays Int      @map("lead_time_min_days")
+  leadTimeMaxDays Int      @map("lead_time_max_days")
+  note            String?
+  updatedBy       String   @map("updated_by") @db.Uuid
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([organizationId, mode])
+  @@map("organization_rates")
+}

@@ -128,6 +128,26 @@ test('EF-52 : le client compare deux devis côte à côte, sans addition des mon
   // A : moins cher mais plus lent, sans douane ; B : plus cher, plus rapide, douane comprise.
   await sendQuote(proA, orgA, request, { shipping: 1500, leadMax: 25 });
   await sendQuote(proB, orgB, request, { shipping: 2500, leadMax: 14, customs: true });
+  // Tarifs publiés par A (R-10), visibles sur son profil public.
+  expect(
+    (
+      await proA.put(`${API}/api/org/rates`, {
+        headers: { ...CSRF, 'x-konzia-org': orgA },
+        data: {
+          rates: [
+            {
+              mode: 'sea',
+              pricePerKg: 450,
+              currency: 'USD',
+              leadTimeMinDays: 45,
+              leadTimeMaxDays: 70,
+              note: 'Groupage mensuel',
+            },
+          ],
+        },
+      })
+    ).status(),
+  ).toBe(200);
   await Promise.all([proA.dispose(), proB.dispose(), customer.dispose()]);
 
   const page = await browser.newPage();
@@ -171,4 +191,11 @@ test('EF-52 : le client compare deux devis côte à côte, sans addition des mon
     page.getByText('Konzia n’a pas de catalogue d’articles', { exact: false }),
   ).toBeVisible();
   await shot(page, '00b-recherche');
+
+  await page.goto(`/commissionnaires/${slugs[0]}`);
+  const rates = page.getByRole('table', { name: 'Tarifs publiés par mode de transport' });
+  await expect(rates).toContainText('Bateau');
+  await expect(rates).toContainText('4,50');
+  await expect(rates).toContainText('45–70 jours');
+  await expect(page.getByText(/le devis fait foi|devis détaillé/).first()).toBeVisible();
 });

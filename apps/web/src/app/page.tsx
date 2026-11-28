@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Badges, Summary } from '@/components/commissioner-bits';
+import { Badges, RateHint, Summary } from '@/components/commissioner-bits';
 import { MarketFooter, MarketHeader, MarketSearch } from '@/components/market-header';
 import { buttonClass } from '@/components/ui';
 import { serverApi } from '@/lib/server-api';
@@ -188,6 +188,7 @@ export default async function HomePage() {
                     <strong className="font-display text-lg">{c.name}</strong>
                     <Badges c={c} />
                     <Summary c={c} />
+                    <RateHint c={c} />
                   </Link>
                 </li>
               ))}

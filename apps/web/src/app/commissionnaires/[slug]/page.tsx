@@ -4,7 +4,7 @@ import { formatPhone, whatsappLink, type PublicCommissioner } from '@konzia/shar
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Badges, Summary, ZonesList } from '@/components/commissioner-bits';
+import { Badges, RatesTable, Summary, ZonesList } from '@/components/commissioner-bits';
 import { Card, Logo, Notice, buttonClass, Loading } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 
@@ -36,15 +36,11 @@ export default function CommissionerPage() {
             <Summary c={c} />
           </div>
           {c.description && <p>{c.description}</p>}
-          {c.pricingPolicy && (
-            <Card>
-              <h2 className="font-display text-lg font-bold">Ses tarifs</h2>
-              <p>{c.pricingPolicy}</p>
-              <p className="text-sm text-muted">
-                Le prix exact vous est donné dans un devis détaillé, avant tout paiement.
-              </p>
-            </Card>
-          )}
+          <Card>
+            <h2 className="font-display text-lg font-bold">Ses tarifs</h2>
+            {c.pricingPolicy && <p>{c.pricingPolicy}</p>}
+            <RatesTable c={c} />
+          </Card>
           <Card>
             <h2 className="font-display text-lg font-bold">Communes desservies</h2>
             <ZonesList c={c} />

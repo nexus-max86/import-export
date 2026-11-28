@@ -134,6 +134,21 @@ describe('Isolation entre commissionnaires', () => {
       })
       .set(...asOrg(orgA))
       .expect(201);
+    // Tarifs publiés (R-10).
+    await a.agent
+      .put('/api/org/rates', {
+        rates: [
+          {
+            mode: 'air',
+            pricePerKg: 1200,
+            currency: 'USD',
+            leadTimeMinDays: 10,
+            leadTimeMaxDays: 21,
+          },
+        ],
+      })
+      .set(...asOrg(orgA))
+      .expect(200);
     // Réception contrôlée dans un entrepôt (R-3), puis un colis avec cet article et sa photo.
     const warehouse = await a.agent
       .post('/api/org/warehouses', { name: 'Entrepôt A' })

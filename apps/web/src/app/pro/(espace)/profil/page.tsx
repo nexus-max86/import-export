@@ -1,5 +1,6 @@
 'use client';
 
+import { RatesCard } from '@/components/rates-editor';
 import {
   HANDOVER_LABELS,
   MARKETPLACES,
@@ -96,6 +97,7 @@ export default function ProProfilePage() {
             <VerificationCard org={org} orgStatus={profile.status} initial={verification} />
           )}
           <ServicesCard org={org} profile={profile} onSaved={setProfile} />
+          <RatesCard org={org} />
           <QuoteSettingsCard org={org} />
           <PaymentInstructionsCard org={org} />
           <ZonesCard org={org} cities={cities} initial={zones} />

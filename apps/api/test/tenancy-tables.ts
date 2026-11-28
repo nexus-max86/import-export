@@ -37,6 +37,7 @@ export const TENANT_TABLES: { table: string; orgColumn: string }[] = [
   { table: 'dispute_messages', orgColumn: 'organization_id' },
   { table: 'warehouses', orgColumn: 'organization_id' },
   { table: 'item_receipts', orgColumn: 'organization_id' },
+  { table: 'organization_rates', orgColumn: 'organization_id' },
 ];
 
 /**

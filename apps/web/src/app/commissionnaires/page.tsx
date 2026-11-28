@@ -8,7 +8,7 @@ import {
 } from '@konzia/shared';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Badges, Summary } from '@/components/commissioner-bits';
+import { Badges, RateHint, Summary } from '@/components/commissioner-bits';
 import { Logo, Notice, Loading } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 
@@ -112,6 +112,7 @@ export default function DirectoryPage() {
                 <Badges c={c} />
               </div>
               <Summary c={c} />
+              <RateHint c={c} />
             </Link>
           </li>
         ))}
