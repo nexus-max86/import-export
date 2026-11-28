@@ -10,67 +10,46 @@ import {
   type ShipmentInfo,
   type ShipmentMode,
 } from '@konzia/shared';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { StatusPill } from '@/components/status-pill';
-import { Button, Card, Field, Notice } from '@/components/ui';
+import { Button, Field, Notice } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { fmtAmount, fmtDate } from '@/lib/format';
 import { inputToMinor } from '@/lib/money-input';
 
+/** Couleur du statut d'une expédition (texte toujours présent à côté). */
+export function shipmentTone(st: ShipmentInfo['status']) {
+  if (st === 'arrived') return 'ok' as const;
+  if (st === 'in_transit') return 'info' as const;
+  if (st === 'planned') return 'warn' as const;
+  return 'neutral' as const;
+}
+
 const errorText = (err: unknown, fallback: string) =>
   err instanceof ApiError ? err.message : fallback;
 
-/** Écran « Expéditions » : un transport regroupe des colis fermés ; ses étapes valent pour chacun. */
-export function ShipmentsBoard({ org }: { org: string }) {
-  const [list, setList] = useState<ShipmentInfo[]>();
-  const [parcels, setParcels] = useState<ParcelSummary[]>([]);
-  const [steps, setSteps] = useState<RouteTemplateInfo['steps']>([]);
+/** Création d'une expédition (transport, trajet, transporteur, coût interne). */
+export function NewShipmentForm({
+  org,
+  onCreated,
+}: {
+  org: string;
+  onCreated: (s: ShipmentInfo) => void;
+}) {
   const [error, setError] = useState<string>();
-  const [info, setInfo] = useState<string>();
-  const [busy, setBusy] = useState<string>();
+  const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => {
-    Promise.all([
-      api<ShipmentInfo[]>('/org/shipments', { org }),
-      api<ParcelSummary[]>('/org/parcels', { org }),
-      api<RouteTemplateInfo[]>('/org/route-templates', { org }),
-    ]).then(
-      ([s, p, t]) => {
-        setList(s);
-        setParcels(p);
-        setSteps(t.find((x) => x.global)?.steps ?? []);
-      },
-      (err: unknown) => setError(errorText(err, 'Chargement impossible.')),
-    );
-  }, [org]);
-  useEffect(load, [load]);
-
-  async function run(key: string, work: () => Promise<unknown>, done: string) {
-    setBusy(key);
-    setError(undefined);
-    setInfo(undefined);
-    try {
-      const res = (await work()) as { skipped?: string[] } | undefined;
-      setInfo(res?.skipped?.length ? `${done} Colis ignorés : ${res.skipped.join(' ; ')}` : done);
-      load();
-    } catch (err) {
-      setError(errorText(err, 'Action impossible.'));
-    } finally {
-      setBusy(undefined);
-    }
-  }
-
-  function create(e: FormEvent<HTMLFormElement>) {
+  async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget;
-    const f = new FormData(form);
+    const f = new FormData(e.currentTarget);
     const costText = String(f.get('shipCost') ?? '').trim();
     const cost = costText ? inputToMinor(costText) : null;
     if (costText && !cost) return setError('Coût invalide, par exemple 450,00.');
-    void run(
-      'create',
-      async () => {
-        await api('/org/shipments', {
+    setBusy(true);
+    setError(undefined);
+    try {
+      onCreated(
+        await api<ShipmentInfo>('/org/shipments', {
           org,
           body: {
             mode: String(f.get('mode')) as ShipmentMode,
@@ -81,76 +60,100 @@ export function ShipmentsBoard({ org }: { org: string }) {
             costAmount: cost,
             currency: cost ? 'USD' : null,
           },
-        });
-        form.reset();
-      },
-      'Expédition créée.',
-    );
+        }),
+      );
+    } catch (err) {
+      setError(errorText(err, 'Création impossible.'));
+      setBusy(false);
+    }
   }
 
-  if (!list) return error ? <Notice tone="error">{error}</Notice> : null;
-  const available = parcels.filter((p) => p.status === 'closed' && !p.shipmentId);
+  return (
+    <form onSubmit={create} className="flex flex-col gap-3">
+      <label className="flex flex-col gap-1 text-sm font-semibold">
+        Transport
+        <select name="mode" className="min-h-11 rounded-lg border border-line px-3">
+          {SHIPMENT_MODES.map((m) => (
+            <option key={m} value={m}>
+              {SHIPMENT_MODE_LABELS[m]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Field id="shipOrigin" label="Départ" placeholder="Guangzhou" required />
+      <Field id="shipDestination" label="Arrivée" placeholder="Lubumbashi" required />
+      <Field id="shipCarrier" label="Transporteur ou transitaire (facultatif)" />
+      <Field id="shipTracking" label="Numéro de suivi (facultatif)" />
+      <Field
+        id="shipCost"
+        label="Coût du transport en USD (facultatif, interne)"
+        inputMode="decimal"
+      />
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button type="submit" busy={busy}>
+        Créer l’expédition
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * Détail d'une expédition : colis rattachés, ajout de colis fermés, étape commune à tous les
+ * colis et historique. Les actions rechargent l'expédition via `onChanged`.
+ */
+export function ShipmentDetail({
+  org,
+  shipment,
+  available,
+  steps,
+  onChanged,
+}: {
+  org: string;
+  shipment: ShipmentInfo;
+  available: Pick<ParcelSummary, 'id' | 'code' | 'itemCount' | 'customerCount'>[];
+  steps: RouteTemplateInfo['steps'];
+  onChanged: (message: string) => void;
+}) {
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState<string>();
+
+  async function run(key: string, work: () => Promise<unknown>, done: string) {
+    setBusy(key);
+    setError(undefined);
+    try {
+      const res = (await work()) as { skipped?: string[] } | undefined;
+      onChanged(res?.skipped?.length ? `${done} Colis ignorés : ${res.skipped.join(' ; ')}` : done);
+    } catch (err) {
+      setError(errorText(err, 'Action impossible.'));
+    } finally {
+      setBusy(undefined);
+    }
+  }
 
   return (
-    <>
+    <div className="flex flex-col gap-4">
       {error && <Notice tone="error">{error}</Notice>}
-      {info && <Notice tone="ok">{info}</Notice>}
-      <Card>
-        <h2 className="font-display text-lg font-bold">Nouvelle expédition</h2>
-        <form onSubmit={create} className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            Transport
-            <select name="mode" className="min-h-11 rounded-lg border border-line px-3">
-              {SHIPMENT_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {SHIPMENT_MODE_LABELS[m]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Field id="shipOrigin" label="Départ" placeholder="Guangzhou" required />
-          <Field id="shipDestination" label="Arrivée" placeholder="Lubumbashi" required />
-          <Field id="shipCarrier" label="Transporteur ou transitaire (facultatif)" />
-          <Field id="shipTracking" label="Numéro de suivi (facultatif)" />
-          <Field
-            id="shipCost"
-            label="Coût du transport en USD (facultatif, interne)"
-            inputMode="decimal"
-          />
-          <Button type="submit" busy={busy === 'create'}>
-            Créer l’expédition
-          </Button>
-        </form>
-      </Card>
-
-      {list.length === 0 ? (
-        <p className="text-sm text-muted">Aucune expédition pour l’instant.</p>
-      ) : (
-        list.map((s) => (
-          <ShipmentCard
-            key={s.id}
-            shipment={s}
-            available={available}
-            steps={steps}
-            busy={busy}
-            onAdd={(parcelIds) =>
-              run(
-                `add-${s.id}`,
-                () => api(`/org/shipments/${s.id}/parcels`, { org, body: { parcelIds } }),
-                'Colis ajoutés à l’expédition.',
-              )
-            }
-            onStep={(body) =>
-              run(
-                `step-${s.id}`,
-                () => api(`/org/shipments/${s.id}/events`, { org, body }),
-                'Étape enregistrée pour tous les colis.',
-              )
-            }
-          />
-        ))
-      )}
-    </>
+      <ShipmentCard
+        shipment={shipment}
+        available={available}
+        steps={steps}
+        busy={busy}
+        onAdd={(parcelIds) =>
+          run(
+            'add',
+            () => api(`/org/shipments/${shipment.id}/parcels`, { org, body: { parcelIds } }),
+            'Colis ajoutés à l’expédition.',
+          )
+        }
+        onStep={(body) =>
+          run(
+            'step',
+            () => api(`/org/shipments/${shipment.id}/events`, { org, body }),
+            'Étape enregistrée pour tous les colis.',
+          )
+        }
+      />
+    </div>
   );
 }
 
@@ -163,7 +166,7 @@ function ShipmentCard({
   onStep,
 }: {
   shipment: ShipmentInfo;
-  available: ParcelSummary[];
+  available: Pick<ParcelSummary, 'id' | 'code' | 'itemCount' | 'customerCount'>[];
   steps: RouteTemplateInfo['steps'];
   busy: string | undefined;
   onAdd: (ids: string[]) => void;
@@ -180,14 +183,9 @@ function ShipmentCard({
   const next = steps.filter((_, i) => i >= fromIdx && i > lastIdx);
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-lg font-bold">
-          {s.origin} → {s.destination}
-        </h2>
-        <StatusPill tone={s.status === 'arrived' ? 'ok' : 'neutral'}>
-          {SHIPMENT_STATUS_LABELS[s.status]}
-        </StatusPill>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusPill tone={shipmentTone(s.status)}>{SHIPMENT_STATUS_LABELS[s.status]}</StatusPill>
       </div>
       <p className="text-sm text-muted">
         {[
@@ -237,7 +235,7 @@ function ShipmentCard({
           ))}
           <Button
             variant="ghost"
-            busy={busy === `add-${s.id}`}
+            busy={busy === 'add'}
             disabled={chosen.length === 0}
             onClick={() => {
               onAdd(chosen);
@@ -275,7 +273,7 @@ function ShipmentCard({
             Lieu (facultatif)
             <input name="location" className="min-h-11 rounded-lg border border-line px-3" />
           </label>
-          <Button type="submit" busy={busy === `step-${s.id}`}>
+          <Button type="submit" busy={busy === 'step'}>
             Enregistrer l’étape
           </Button>
         </form>
@@ -293,6 +291,6 @@ function ShipmentCard({
           ))}
         </ol>
       )}
-    </Card>
+    </div>
   );
 }

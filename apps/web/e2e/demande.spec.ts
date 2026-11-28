@@ -217,12 +217,16 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await pro.getByLabel('Boutique ou vendeur').fill('SHEIN');
   await pro.getByLabel('Montant payé au vendeur').fill('118,40');
   await pro.getByRole('button', { name: 'Enregistrer l’achat' }).click();
-  await expect(pro.getByText('payé 118,40', { exact: false })).toBeVisible();
   await expect(pro.getByText('Aucun article à acheter pour l’instant.')).toBeVisible();
+  await pro.getByRole('tab', { name: /En cours/ }).click();
+  await expect(pro.getByText(/118,40/).first()).toBeVisible();
   await shot(pro, '09-pro-achats');
+  await pro.getByRole('button', { name: /SHEIN/ }).first().click();
   await pro.getByRole('button', { name: 'Réception à l’entrepôt' }).click();
   await pro.getByRole('button', { name: 'Enregistrer la réception' }).click();
-  await expect(pro.getByText('Reçu', { exact: true })).toBeVisible();
+  await expect(pro.getByText('Réception enregistrée.')).toBeVisible();
+  await expect(pro.getByRole('dialog').getByText('Reçu', { exact: true })).toBeVisible();
+  await pro.keyboard.press('Escape');
 
   // Le client voit l'avancement, jamais le coût réel ni la boutique.
   await client.reload();
@@ -271,6 +275,8 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
 
   // --- Expédition : une étape enregistrée une fois vaut pour tous ses colis ---
   await pro.getByRole('link', { name: 'Expéditions', exact: true }).click();
+  await expect(pro.getByText(/colis fermés? en attente/)).toBeVisible();
+  await pro.getByRole('button', { name: 'Nouvelle expédition' }).click();
   await pro.getByLabel('Départ').fill('Guangzhou');
   await pro.getByLabel('Arrivée').fill('Lubumbashi');
   await pro.getByRole('button', { name: 'Créer l’expédition' }).click();
@@ -283,8 +289,10 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
     .selectOption({ label: 'Expédié vers la RDC' });
   await pro.getByRole('button', { name: 'Enregistrer l’étape' }).click();
   await expect(pro.getByText('Étape enregistrée pour tous les colis.')).toBeVisible();
-  await expect(pro.getByText('En route')).toBeVisible();
+  await expect(pro.getByRole('dialog').getByText('En route')).toBeVisible();
   await shot(pro, '11-pro-expedition');
+  await pro.keyboard.press('Escape');
+  await shot(pro, '11b-pro-expeditions-liste');
 
   await client.reload();
   await expect(client.getByText('En transport').first()).toBeVisible();

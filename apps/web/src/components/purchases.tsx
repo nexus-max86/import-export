@@ -13,9 +13,9 @@ import {
   type SupplierOrderInfo,
 } from '@konzia/shared';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { StatusPill } from '@/components/status-pill';
-import { Button, Card, Field, Notice, Loading } from '@/components/ui';
+import { Button, Card, Field, Notice } from '@/components/ui';
 import { api, ApiError, apiUpload } from '@/lib/api';
 import { fmtAmount, fmtDate } from '@/lib/format';
 import { inputToMinor } from '@/lib/money-input';
@@ -204,7 +204,7 @@ export function OrderPurchases({ org, orderId }: { org: string; orderId: string 
 }
 
 /** Nouvel achat : un panier chez un vendeur, pouvant couvrir plusieurs commandes. */
-function NewPurchaseForm({
+export function NewPurchaseForm({
   org,
   items,
   onDone,
@@ -363,7 +363,7 @@ function NewPurchaseForm({
   );
 }
 
-function ReceiveForm({
+export function ReceiveForm({
   org,
   so,
   onDone,
@@ -419,99 +419,5 @@ function ReceiveForm({
         Enregistrer la réception
       </Button>
     </form>
-  );
-}
-
-/** Écran « Achats » : panier à composer, puis suivi et réception des achats. */
-export function PurchasesBoard({ org }: { org: string }) {
-  const [items, setItems] = useState<PurchasableItem[]>();
-  const [list, setList] = useState<SupplierOrderInfo[]>();
-  const [error, setError] = useState<string>();
-  const [open, setOpen] = useState<string>();
-
-  const load = useCallback(() => {
-    Promise.all([
-      api<PurchasableItem[]>('/org/purchasable-items', { org }),
-      api<SupplierOrderInfo[]>('/org/supplier-orders', { org }),
-    ]).then(
-      ([i, l]) => {
-        setItems(i);
-        setList(l);
-      },
-      (err: unknown) => setError(err instanceof ApiError ? err.message : 'Chargement impossible.'),
-    );
-  }, [org]);
-  useEffect(load, [load]);
-
-  async function shipped(so: SupplierOrderInfo) {
-    try {
-      const updated = await api<SupplierOrderInfo>(`/org/supplier-orders/${so.id}`, {
-        org,
-        method: 'PATCH',
-        body: { status: 'shipped_by_seller' },
-      });
-      setList((l) => l?.map((x) => (x.id === so.id ? updated : x)));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Action impossible.');
-    }
-  }
-
-  if (error) return <Notice tone="error">{error}</Notice>;
-  if (!items || !list) return <Loading lines={2} />;
-  return (
-    <>
-      <Card>
-        <h2 className="font-display text-lg font-bold">Nouvel achat chez un vendeur</h2>
-        <p className="text-sm text-muted">
-          Un panier peut regrouper des articles de plusieurs commandes. Le montant payé reste
-          interne.
-        </p>
-        <NewPurchaseForm org={org} items={items} onDone={load} />
-      </Card>
-      <Card>
-        <h2 className="font-display text-lg font-bold">Achats enregistrés</h2>
-        {list.length === 0 ? (
-          <p className="text-sm text-muted">Aucun achat pour l’instant.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {list.map((so) => (
-              <SupplierOrderLine
-                key={so.id}
-                so={so}
-                actions={
-                  so.status === 'received' ? null : (
-                    <div className="flex flex-col gap-2">
-                      <div className="flex flex-wrap gap-2">
-                        {so.status === 'placed' && (
-                          <Button variant="ghost" onClick={() => void shipped(so)}>
-                            Expédié par le vendeur
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          onClick={() => setOpen(open === so.id ? undefined : so.id)}
-                        >
-                          Réception à l’entrepôt
-                        </Button>
-                      </div>
-                      {open === so.id && (
-                        <ReceiveForm
-                          org={org}
-                          so={so}
-                          onDone={(s) => {
-                            setOpen(undefined);
-                            setList((l) => l?.map((x) => (x.id === s.id ? s : x)));
-                          }}
-                        />
-                      )}
-                    </div>
-                  )
-                }
-              />
-            ))}
-          </ul>
-        )}
-      </Card>
-    </>
   );
 }
