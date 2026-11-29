@@ -148,7 +148,8 @@ test('EF-52 : le client compare deux devis côte à côte, sans addition des mon
       })
     ).status(),
   ).toBe(200);
-  await Promise.all([proA.dispose(), proB.dispose(), customer.dispose()]);
+  // proA reste ouvert : il modifie ses tarifs plus loin (lecture fraîche des profils).
+  await Promise.all([proB.dispose(), customer.dispose()]);
 
   const page = await browser.newPage();
   await page.goto(`/connexion?suite=/demandes/${request.id}`);
@@ -206,6 +207,30 @@ test('EF-52 : le client compare deux devis côte à côte, sans addition des mon
   expect(profileHtml).toContain(`<title>${nameA} — commissionnaire vérifié | Konzia</title>`);
   const directoryHtml = await (await page.request.get('/commissionnaires?site=shein')).text();
   expect(directoryHtml).toContain('Commissionnaires vérifiés');
+  // Lecture fraîche à chaque visite : un tarif modifié apparaît aussitôt sur le profil.
+  expect(
+    (
+      await proA.put(`${API}/api/org/rates`, {
+        headers: { ...CSRF, 'x-konzia-org': orgA },
+        data: {
+          rates: [
+            {
+              mode: 'sea',
+              pricePerKg: 450,
+              currency: 'USD',
+              leadTimeMinDays: 45,
+              leadTimeMaxDays: 70,
+              note: 'Départ chaque lundi',
+            },
+          ],
+        },
+      })
+    ).status(),
+  ).toBe(200);
+  await proA.dispose();
+  expect(await (await page.request.get(`/commissionnaires/${slugs[0]}`)).text()).toContain(
+    'Départ chaque lundi',
+  );
   expect((await page.request.get('/commissionnaires/inconnu-0')).status()).toBe(404);
   const robots = await (await page.request.get('/robots.txt')).text();
   expect(robots).toContain('Disallow: /admin');

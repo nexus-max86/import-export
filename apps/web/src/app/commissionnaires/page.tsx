@@ -42,7 +42,7 @@ export default async function DirectoryPage({
   if (site) query.set('site', site);
   const [cities, list] = await Promise.all([
     serverApi<CityInfo[]>('/cities', 3600),
-    serverApi<PublicCommissioner[]>(`/commissioners${query.size ? `?${query}` : ''}`, 60),
+    serverApi<PublicCommissioner[]>(`/commissioners${query.size ? `?${query}` : ''}`, 0),
   ]);
 
   return (

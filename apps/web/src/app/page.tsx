@@ -23,8 +23,9 @@ export const metadata: Metadata = {
     'Collez le lien d’un article vu sur SHEIN, Alibaba, AliExpress ou Temu : des commissionnaires vérifiés de Lubumbashi vous envoient un prix détaillé, poste par poste.',
 };
 
-// Page publique rendue côté serveur ; l'annuaire est relu toutes les 5 minutes.
-export const revalidate = 300;
+// Page publique rendue côté serveur, relue à chaque visite : un commissionnaire approuvé,
+// un tarif ou un avis apparaît aussitôt.
+export const dynamic = 'force-dynamic';
 
 const STEPS: { icon: LucideIcon; title: string; text: string }[] = [
   {
@@ -73,7 +74,7 @@ const PROMISES: { icon: LucideIcon; title: string; text: string }[] = [
 ];
 
 export default async function HomePage() {
-  const commissioners = await serverApi<PublicCommissioner[]>('/commissioners');
+  const commissioners = await serverApi<PublicCommissioner[]>('/commissioners', 0);
   const shown = commissioners?.slice(0, 6) ?? [];
 
   return (

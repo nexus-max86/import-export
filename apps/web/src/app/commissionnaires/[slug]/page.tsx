@@ -19,7 +19,7 @@ const SLUG = /^[a-z0-9-]{1,80}$/;
 /** Une seule lecture par requête, partagée entre les métadonnées et la page. */
 const load = cache(async (slug: string) => {
   if (!SLUG.test(slug)) return { status: 404, data: null };
-  return serverApiResult<PublicCommissioner>(`/commissioners/${slug}`, 60);
+  return serverApiResult<PublicCommissioner>(`/commissioners/${slug}`, 0);
 });
 
 export async function generateMetadata({
@@ -43,7 +43,7 @@ export default async function CommissionerPage({ params }: { params: Promise<{ s
   const { status, data: c } = await load(slug);
   if (status === 404) notFound();
   const reviews = c
-    ? ((await serverApiResult<ReviewInfo[]>(`/commissioners/${slug}/reviews`, 60)).data ?? [])
+    ? ((await serverApiResult<ReviewInfo[]>(`/commissioners/${slug}/reviews`, 0)).data ?? [])
     : [];
 
   return (
