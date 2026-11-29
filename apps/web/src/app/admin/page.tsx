@@ -1,7 +1,7 @@
 'use client';
 
 import type { AdminOverview } from '@konzia/shared';
-import { Activity, ArrowRight, Scale, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowRight, Flag, Scale, ShieldCheck, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { AdminShell, useAdmin } from '@/components/admin';
 import { Loading, Notice } from '@/components/ui';
@@ -113,6 +113,13 @@ export default function AdminHome() {
           href: `/admin/litiges/${o.queue.nextDisputeId}`,
           action: 'Ouvrir le prochain',
         },
+        o.queue.nextReportId && {
+          icon: Flag,
+          title: `${o.queue.openReports} signalement(s) à traiter`,
+          detail: 'Commissionnaires ou avis signalés par les utilisateurs',
+          href: '/admin/signalements',
+          action: 'Examiner',
+        },
       ].filter(Boolean)
     : [];
 
@@ -131,7 +138,7 @@ export default function AdminHome() {
             </h2>
             {todo.length === 0 ? (
               <p className="border-t border-line px-5 py-4 text-sm text-muted">
-                Aucun dossier ni litige en attente.
+                Aucun dossier, litige ni signalement en attente.
               </p>
             ) : (
               <ul>{todo.map((t) => t && <Todo key={t.title} {...t} />)}</ul>

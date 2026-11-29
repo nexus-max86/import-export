@@ -8,7 +8,7 @@ import {
 import { CircleAlert, Link2, PencilLine } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Badges, RateHint, Summary } from '@/components/commissioner-bits';
+import { Badges, RateHint, RatingHint, Summary } from '@/components/commissioner-bits';
 import { MarketFooter, MarketHeader } from '@/components/market-header';
 import { buttonClass } from '@/components/ui';
 import { serverApi } from '@/lib/server-api';
@@ -155,6 +155,7 @@ export default async function SearchPage({
                         <Badges c={c} />
                         <Summary c={c} />
                         <RateHint c={c} />
+                        <RatingHint c={c} />
                       </Link>
                     </li>
                   ))}

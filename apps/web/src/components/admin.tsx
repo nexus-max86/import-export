@@ -6,6 +6,7 @@ import {
   Activity,
   ArrowLeftRight,
   Boxes,
+  Flag,
   LayoutDashboard,
   MapPin,
   Package,
@@ -38,6 +39,7 @@ const GROUPS: NavGroup[] = [
       { href: '/admin/paiements', label: 'Paiements', icon: Wallet },
       { href: '/admin/colis', label: 'Colis', icon: Boxes },
       { href: '/admin/litiges', label: 'Litiges', icon: Scale },
+      { href: '/admin/signalements', label: 'Signalements', icon: Flag },
     ],
   },
   {

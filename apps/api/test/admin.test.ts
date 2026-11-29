@@ -74,6 +74,8 @@ describe('Console d’administration', () => {
       nextVerificationOrgId: null,
       oldestVerificationHours: null,
       nextDisputeId: null,
+      openReports: 0,
+      nextReportId: null,
     });
 
     const h = await admin.agent.get('/api/admin/health').expect(200);

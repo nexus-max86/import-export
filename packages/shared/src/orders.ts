@@ -1,3 +1,4 @@
+import type { ReviewInfo } from './reviews';
 import { z } from 'zod';
 
 export type OrderStatus =
@@ -160,6 +161,8 @@ export interface OrderDetail extends OrderSummary {
    * Nul pour un client géré, qui n'a pas de code.
    */
   handover: { code: string | null; verifiedAt: string | null } | null;
+  /** Avis laissé sur cette commande (P1-4), s'il existe. */
+  review: ReviewInfo | null;
 }
 
 export const HandoverSchema = z.object({

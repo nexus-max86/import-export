@@ -38,6 +38,7 @@ export const TENANT_TABLES: { table: string; orgColumn: string }[] = [
   { table: 'warehouses', orgColumn: 'organization_id' },
   { table: 'item_receipts', orgColumn: 'organization_id' },
   { table: 'organization_rates', orgColumn: 'organization_id' },
+  { table: 'reviews', orgColumn: 'organization_id' },
 ];
 
 /**
@@ -46,6 +47,8 @@ export const TENANT_TABLES: { table: string; orgColumn: string }[] = [
  */
 export const CUSTOMER_ONLY_TABLES: { table: string; orgColumn: string; userColumn: string }[] = [
   { table: 'order_handover_codes', orgColumn: 'organization_id', userColumn: 'customer_user_id' },
+  // Signalements (R-11) : l'organisation signalée ne voit pas qui l'a signalée (test/reviews.test.ts).
+  { table: 'reports', orgColumn: 'organization_id', userColumn: 'reporter_user_id' },
 ];
 
 /** Données personnelles d'un utilisateur : seul leur propriétaire y accède. */

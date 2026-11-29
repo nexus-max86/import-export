@@ -144,4 +144,79 @@ export class AdminDecisionsService {
       );
     });
   }
+
+  /** Traitement d'un signalement : décision motivée, journalisée. */
+  async resolveReport(
+    adminId: string,
+    id: string,
+    decision: 'resolved' | 'dismissed',
+    resolution: string,
+  ): Promise<void> {
+    await this.system.$transaction(async (tx) => {
+      const r = await tx.report.findUnique({
+        where: { id },
+        select: { status: true, organizationId: true },
+      });
+      if (!r) throw new NotFoundException('Signalement introuvable.');
+      if (r.status !== 'open') throw new ConflictException('Signalement déjà traité.');
+      await tx.report.update({
+        where: { id },
+        data: { status: decision, resolution, resolvedBy: adminId, resolvedAt: new Date() },
+      });
+      await this.audit.recordSystem(
+        {
+          actorUserId: adminId,
+          actorRole: 'platform_admin',
+          organizationId: r.organizationId,
+          action: `admin.report_${decision}`,
+          entityType: 'report',
+          entityId: id,
+          before: { status: r.status },
+          after: { status: decision },
+          reason: resolution,
+        },
+        tx,
+      );
+    });
+  }
+
+  /** Modération d'un avis : masquer ou republier, toujours avec un motif journalisé. */
+  async moderateReview(
+    adminId: string,
+    id: string,
+    action: 'hide' | 'unhide',
+    reason: string,
+  ): Promise<void> {
+    await this.system.$transaction(async (tx) => {
+      const r = await tx.review.findUnique({
+        where: { id },
+        select: { status: true, organizationId: true },
+      });
+      if (!r) throw new NotFoundException('Avis introuvable.');
+      const next = action === 'hide' ? 'hidden' : 'published';
+      if (r.status === next)
+        throw new ConflictException(action === 'hide' ? 'Avis déjà masqué.' : 'Avis déjà publié.');
+      await tx.review.update({
+        where: { id },
+        data:
+          action === 'hide'
+            ? { status: next, hiddenReason: reason, hiddenAt: new Date(), hiddenBy: adminId }
+            : { status: next, hiddenReason: null, hiddenAt: null, hiddenBy: null },
+      });
+      await this.audit.recordSystem(
+        {
+          actorUserId: adminId,
+          actorRole: 'platform_admin',
+          organizationId: r.organizationId,
+          action: `admin.review_${action === 'hide' ? 'hidden' : 'republished'}`,
+          entityType: 'review',
+          entityId: id,
+          before: { status: r.status },
+          after: { status: next },
+          reason,
+        },
+        tx,
+      );
+    });
+  }
 }

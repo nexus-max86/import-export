@@ -225,6 +225,12 @@ describe('Isolation entre commissionnaires', () => {
         description: 'Aucune nouvelle depuis trois semaines.',
       })
       .expect(201);
+    // Un avis du client sur la commande, une fois terminée (P1-4).
+    await t.prisma
+      .$executeRaw`UPDATE orders SET status = 'completed' WHERE id = ${accepted.body.orderId}::uuid`;
+    await buyer.agent
+      .post(`/api/orders/${accepted.body.orderId}/review`, { rating: 5, comment: 'Parfait.' })
+      .expect(201);
     await t.prisma.organization.update({ where: { id: orgA }, data: { status: 'pending' } });
     await a.agent
       .postFile(

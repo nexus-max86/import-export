@@ -24,6 +24,7 @@ import {
   type OrderSummary,
   type PurchaseRule,
 } from '@konzia/shared';
+import { REVIEW_SELECT, toReviewInfo } from '../reviews/reviews.service';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { OrgContext } from '../tenancy/org-context';
@@ -767,8 +768,10 @@ export class OrdersService {
           };
       } else handover = { code: null, verifiedAt: confirmed?.at.toISOString() ?? null };
     }
+    const review = await tx.review.findUnique({ where: { orderId: o.id }, select: REVIEW_SELECT });
     return {
       handover,
+      review: review ? toReviewInfo(review) : null,
       ...summary!,
       agreedTotalAmount: Number(o.agreedTotalAmount),
       quoteVersionNo: version?.versionNo ?? 0,

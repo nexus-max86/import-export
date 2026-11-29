@@ -788,6 +788,7 @@ model Order {
   adjustments OrderAdjustment[]
   payments    Payment[]
 
+  review       Review?
   handoverCode OrderHandoverCode?
 
   @@index([organizationId, status])
@@ -1381,4 +1382,53 @@ model OrganizationRate {
 
   @@unique([organizationId, mode])
   @@map("organization_rates")
+}
+
+/// Avis d'un client sur le commissionnaire d'une commande terminée (P1-4). Un seul par commande.
+/// Publié aussitôt ; l'administration peut le masquer (motif journalisé). Le commissionnaire
+/// peut répondre une fois, publiquement.
+model Review {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  orderId        String    @unique @map("order_id") @db.Uuid
+  customerUserId String    @map("customer_user_id") @db.Uuid
+  /// Nom affiché, figé à l'écriture (prénom et initiale).
+  authorName     String    @map("author_name")
+  rating         Int
+  comment        String?
+  status         String    @default("published")
+  hiddenReason   String?   @map("hidden_reason")
+  hiddenAt       DateTime? @map("hidden_at") @db.Timestamptz(3)
+  hiddenBy       String?   @map("hidden_by") @db.Uuid
+  reply          String?
+  repliedAt      DateTime? @map("replied_at") @db.Timestamptz(3)
+  repliedBy      String?   @map("replied_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "reviews_order_fkey")
+
+  @@index([organizationId, createdAt])
+  @@map("reviews")
+}
+
+/// Signalement (R-11) d'un commissionnaire ou d'un avis, traité par l'administration.
+/// Lisible par son seul auteur (et par l'administration, chemin système).
+model Report {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  /// Organisation concernée (le commissionnaire signalé, ou celui de l'avis signalé).
+  organizationId String    @map("organization_id") @db.Uuid
+  reporterUserId String    @map("reporter_user_id") @db.Uuid
+  targetType     String    @map("target_type")
+  targetId       String    @map("target_id") @db.Uuid
+  category       String
+  details        String
+  status         String    @default("open")
+  resolution     String?
+  resolvedBy     String?   @map("resolved_by") @db.Uuid
+  resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([organizationId])
+  @@map("reports")
 }

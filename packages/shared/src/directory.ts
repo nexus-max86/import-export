@@ -18,6 +18,8 @@ export interface PublicCommissioner {
   zones: { cityName: string; zoneName: string; handoverModes: HandoverMode[] }[];
   /** Tarifs publiés (R-10), du moins cher au plus cher ; vide si le commissionnaire n'en publie pas. */
   rates: PublishedRate[];
+  /** Avis publiés (P1-4) : moyenne et nombre. */
+  reviews: { average: number | null; count: number };
 }
 
 /** Tarifs publiés (R-10) : indicatifs, par mode de transport ; le devis fait foi. */

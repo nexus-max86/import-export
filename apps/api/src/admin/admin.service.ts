@@ -12,6 +12,7 @@ import type {
   AdminPage,
   AdminParcelRow,
   AdminPaymentRow,
+  AdminReportRow,
   AdminUserRow,
 } from '@konzia/shared';
 import { AuditService } from '../audit/audit.service';
@@ -86,6 +87,14 @@ export class AdminService {
         (SELECT count(*) FROM quote_requests r WHERE r.sent_at >= w.week AND r.sent_at < w.week + interval '1 week') AS requests,
         (SELECT count(*) FROM orders o WHERE o.created_at >= w.week AND o.created_at < w.week + interval '1 week') AS orders
       FROM weeks w ORDER BY w.week`;
+    const [openReports, nextReport] = await Promise.all([
+      db.report.count({ where: { status: 'open' } }),
+      db.report.findFirst({
+        where: { status: 'open' },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      }),
+    ]);
     const [nextVerification, nextDispute] = await Promise.all([
       db.organizationVerification.findFirst({
         where: { status: 'submitted' },
@@ -124,6 +133,8 @@ export class AdminService {
           ? Math.floor((Date.now() - nextVerification.updatedAt.getTime()) / 3_600_000)
           : null,
         nextDisputeId: nextDispute?.id ?? null,
+        openReports,
+        nextReportId: nextReport?.id ?? null,
       },
     };
   }
@@ -484,6 +495,67 @@ export class AdminService {
         items: p.items.reduce((n, i) => n + i.quantity, 0),
         createdAt: p.createdAt.toISOString(),
       })),
+    );
+  }
+
+  /** Signalements (R-11), les plus anciens d'abord parmi ceux à traiter. */
+  async reports(adminId: string, q: AdminListQuery): Promise<AdminPage<AdminReportRow>> {
+    const where: Prisma.ReportWhereInput = {
+      ...(q.status && ['open', 'resolved', 'dismissed'].includes(q.status)
+        ? { status: q.status }
+        : {}),
+      ...(q.organizationId ? { organizationId: q.organizationId } : {}),
+    };
+    const [total, rows] = await Promise.all([
+      this.system.report.count({ where }),
+      this.system.report.findMany({
+        where,
+        orderBy: { createdAt: q.status === 'open' ? 'asc' : 'desc' },
+        ...this.skip(q),
+      }),
+    ]);
+    const reviewIds = rows.filter((r) => r.targetType === 'review').map((r) => r.targetId);
+    const [users, orgs, reviews] = await Promise.all([
+      this.system.user.findMany({
+        where: { id: { in: rows.map((r) => r.reporterUserId) } },
+        select: { id: true, email: true },
+      }),
+      this.orgNames(rows.map((r) => r.organizationId)),
+      this.system.review.findMany({
+        where: { id: { in: reviewIds } },
+        select: { id: true, rating: true, comment: true, status: true },
+      }),
+    ]);
+    const emails = new Map(users.map((u) => [u.id, u.email]));
+    const reviewById = new Map(reviews.map((r) => [r.id, r]));
+    await this.trace(adminId, 'reports', { filters: q });
+    return this.page(
+      q,
+      total,
+      rows.map((r) => {
+        const review = reviewById.get(r.targetId);
+        return {
+          id: r.id,
+          targetType: r.targetType as AdminReportRow['targetType'],
+          targetId: r.targetId,
+          organizationId: r.organizationId,
+          organizationName: orgs.get(r.organizationId) ?? '',
+          reporterEmail: emails.get(r.reporterUserId) ?? null,
+          category: r.category as AdminReportRow['category'],
+          details: r.details,
+          status: r.status as AdminReportRow['status'],
+          resolution: r.resolution,
+          createdAt: r.createdAt.toISOString(),
+          resolvedAt: r.resolvedAt?.toISOString() ?? null,
+          review: review
+            ? {
+                rating: review.rating,
+                comment: review.comment,
+                status: review.status as 'published' | 'hidden',
+              }
+            : null,
+        };
+      }),
     );
   }
 

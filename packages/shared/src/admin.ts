@@ -37,6 +37,9 @@ export interface AdminOverview {
     nextVerificationOrgId: string | null;
     oldestVerificationHours: number | null;
     nextDisputeId: string | null;
+    /** Signalements à traiter (R-11) et le plus ancien. */
+    openReports: number;
+    nextReportId: string | null;
   };
 }
 

@@ -6,6 +6,7 @@ import type {
   PublishedRate,
   TransportMode,
 } from '@konzia/shared';
+import { reviewSummaries } from '../reviews/reviews.service';
 import type { TenantTx } from '../tenancy/tenant-db.service';
 import { TenantDb } from '../tenancy/tenant-db.service';
 
@@ -33,7 +34,11 @@ const SELECT = {
 
 type Row = Prisma.OrganizationGetPayload<{ select: typeof SELECT }>;
 
-function toPublic(r: Row, rates: PublishedRate[] = []): PublicCommissioner {
+function toPublic(
+  r: Row,
+  rates: PublishedRate[] = [],
+  reviews: PublicCommissioner['reviews'] = { average: null, count: 0 },
+): PublicCommissioner {
   const approvedAt = r.verifiedAt;
   return {
     slug: r.slug,
@@ -47,6 +52,7 @@ function toPublic(r: Row, rates: PublishedRate[] = []): PublicCommissioner {
     isPlatformOperated: r.isPlatformOperated,
     isNew: !approvedAt || Date.now() - approvedAt.getTime() < NEW_FOR_MS,
     rates,
+    reviews,
     zones: r.serviceZones
       .map((z) => ({
         cityName: z.serviceZone.city.name,
@@ -119,7 +125,11 @@ export class DirectoryService {
         tx,
         rows.map((r) => r.id),
       );
-      return rows.map((r) => toPublic(r, rates.get(r.id)));
+      const reviews = await reviewSummaries(
+        tx,
+        rows.map((r) => r.id),
+      );
+      return rows.map((r) => toPublic(r, rates.get(r.id), reviews.get(r.id)));
     });
   }
 
@@ -130,7 +140,11 @@ export class DirectoryService {
         select: SELECT,
       });
       if (!row) throw new NotFoundException('Commissionnaire introuvable.');
-      return toPublic(row, (await ratesByOrg(tx, [row.id])).get(row.id));
+      return toPublic(
+        row,
+        (await ratesByOrg(tx, [row.id])).get(row.id),
+        (await reviewSummaries(tx, [row.id])).get(row.id),
+      );
     });
   }
 }

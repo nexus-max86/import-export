@@ -10,6 +10,7 @@ import {
   Plane,
   Scale,
   ShoppingBag,
+  Star,
   UserCog,
   Users,
   Wallet,
@@ -43,6 +44,7 @@ const GROUPS: NavGroup[] = [
     title: 'Mon activité',
     links: [
       { href: '/pro/clients', label: 'Clients', icon: Users },
+      { href: '/pro/avis', label: 'Avis', icon: Star },
       { href: '/pro/equipe', label: 'Équipe', icon: UserCog },
       { href: '/pro/profil', label: 'Profil et vérification', icon: BadgeCheck },
     ],

@@ -127,3 +127,19 @@ export function RatesTable({ c }: { c: PublicCommissioner }) {
     </div>
   );
 }
+
+/** Note moyenne (avis publiés) ; dit clairement quand il n'y a pas encore d'avis. */
+export function RatingHint({ c }: { c: PublicCommissioner }) {
+  const r = c.reviews;
+  if (!r || r.count === 0 || r.average === null)
+    return <p className="text-xs text-muted">Pas encore d’avis</p>;
+  return (
+    <p className="text-sm font-semibold">
+      <span aria-hidden className="text-accent">
+        ★
+      </span>{' '}
+      {r.average.toLocaleString('fr-FR', { minimumFractionDigits: 1 })}
+      <span className="font-normal text-muted"> · {r.count} avis</span>
+    </p>
+  );
+}

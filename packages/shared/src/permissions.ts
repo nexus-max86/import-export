@@ -39,6 +39,7 @@ export const PERMISSIONS = [
   'finance.margins.view',
   'export.csv',
   'dispute.respond',
+  'review.reply',
   'audit.view_own_org',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
@@ -60,6 +61,7 @@ const SALES: Permission[] = [
   'order.purchase_rule.edit',
   'payment.view',
   'dispute.respond',
+  'review.reply',
 ];
 
 export const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
