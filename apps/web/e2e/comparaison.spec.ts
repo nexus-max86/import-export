@@ -198,4 +198,20 @@ test('EF-52 : le client compare deux devis côte à côte, sans addition des mon
   await expect(rates).toContainText('4,50');
   await expect(rates).toContainText('45–70 jours');
   await expect(page.getByText(/le devis fait foi|devis détaillé/).first()).toBeVisible();
+
+  // --- Rendu côté serveur : le HTML brut (sans JavaScript) contient déjà les données ---
+  const profileHtml = await (await page.request.get(`/commissionnaires/${slugs[0]}`)).text();
+  expect(profileHtml).toContain(nameA);
+  expect(profileHtml).toContain('Groupage mensuel');
+  expect(profileHtml).toContain(`<title>${nameA} — commissionnaire vérifié | Konzia</title>`);
+  const directoryHtml = await (await page.request.get('/commissionnaires?site=shein')).text();
+  expect(directoryHtml).toContain('Commissionnaires vérifiés');
+  expect((await page.request.get('/commissionnaires/inconnu-0')).status()).toBe(404);
+  const robots = await (await page.request.get('/robots.txt')).text();
+  expect(robots).toContain('Disallow: /admin');
+  expect(robots).toContain('/sitemap.xml');
+  const sitemap = await (await page.request.get('/sitemap.xml')).text();
+  expect(sitemap).toContain(`/commissionnaires/${slugs[0]}</loc>`);
+  await page.goto('/commissionnaires');
+  await shot(page, '00c-annuaire');
 });

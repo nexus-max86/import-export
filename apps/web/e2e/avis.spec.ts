@@ -56,15 +56,19 @@ test('P1-4 et R-11 : avis après une commande terminée, réponse, signalement',
       data: { source: 'manual', title: 'Robe midi plissée', quantity: 1 },
     })
   ).json()) as { id: string; items: { id: string }[] };
-  await customer.post(`${API}/api/requests/${draft.id}/send`, {
-    headers: CSRF,
-    data: { commissioners: [slug] },
-  });
+  expect(
+    (
+      await customer.post(`${API}/api/requests/${draft.id}/send`, {
+        headers: CSRF,
+        data: { commissioners: [slug] },
+      })
+    ).status(),
+  ).toBe(201);
   const h = { ...CSRF, 'x-konzia-org': orgId };
   const q = (await (
     await pro.post(`${API}/api/org/requests/${draft.id}/quote`, { headers: h })
   ).json()) as { id: string };
-  await pro.put(`${API}/api/org/quotes/${q.id}/draft`, {
+  const saved = await pro.put(`${API}/api/org/quotes/${q.id}/draft`, {
     headers: h,
     data: {
       currency: 'USD',
@@ -82,6 +86,7 @@ test('P1-4 et R-11 : avis après une commande terminée, réponse, signalement',
       ],
     },
   });
+  expect(saved.status(), await saved.text()).toBe(200);
   const sent = (await (
     await pro.post(`${API}/api/org/quotes/${q.id}/send`, { headers: h })
   ).json()) as { current: { id: string } };
