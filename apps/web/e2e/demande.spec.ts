@@ -231,18 +231,32 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await shot(pro, '09-pro-achats');
   await pro.getByRole('button', { name: /SHEIN/ }).first().click();
   await pro.getByRole('button', { name: 'Réception à l’entrepôt' }).click();
-  await expect(pro.getByLabel('Entrepôt de réception')).toHaveValue(/.+/);
+  // Réception sans contrôle : les articles seront contrôlés depuis l'écran Entrepôt.
+  await pro
+    .getByLabel('Entrepôt de réception')
+    .selectOption({ label: 'Sans contrôle pour l’instant' });
   await pro.getByRole('button', { name: 'Enregistrer la réception' }).click();
   await expect(pro.getByText('Réception enregistrée.')).toBeVisible();
   await expect(pro.getByRole('dialog').getByText('Reçu', { exact: true })).toBeVisible();
   await pro.keyboard.press('Escape');
-  // Les articles reçus sont contrôlés et disponibles dans l'entrepôt.
+  // Contrôle après coup (R-3) : un article conforme avec son emplacement, un autre endommagé.
   await pro.getByRole('link', { name: 'Entrepôt', exact: true }).click();
-  await expect(pro.getByRole('tab', { name: /À contrôler\s*0/ })).toBeVisible();
+  await expect(pro.getByRole('tab', { name: /À contrôler\s*3/ })).toBeVisible();
+  await pro.getByRole('button', { name: /^Chaussures de sécurité/ }).click();
+  const control = pro.getByRole('dialog', { name: 'Contrôler des articles reçus' });
+  await control.getByLabel('Emplacement').fill('B-12');
+  await control.getByRole('button', { name: 'Enregistrer le contrôle' }).click();
+  await expect(pro.getByText('1 article(s) contrôlé(s).')).toBeVisible();
+  await pro.getByRole('button', { name: /^Robe midi plissée/ }).click();
+  await control.getByLabel(/^État de /).selectOption({ label: 'Endommagé' });
+  await control.getByLabel('Problème constaté (obligatoire)').fill('Couture déchirée');
+  await control.getByRole('button', { name: 'Enregistrer le contrôle' }).click();
+  await expect(pro.getByRole('tab', { name: /Endommagés ou incomplets\s*1/ })).toBeVisible();
+  await expect(pro.getByRole('tab', { name: /À contrôler\s*1/ })).toBeVisible();
   await pro.getByRole('tab', { name: /Disponibles/ }).click();
   await expect(
     pro.getByRole('button', {
-      name: /Chaussures de sécurité.*3 contrôlé\(s\).*Entrepôt Guangzhou/,
+      name: /Chaussures de sécurité.*3 contrôlé\(s\).*Entrepôt Guangzhou · B-12/,
     }),
   ).toBeVisible();
   await shot(pro, '09b-pro-entrepot');
