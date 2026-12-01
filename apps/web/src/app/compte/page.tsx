@@ -1,6 +1,6 @@
 'use client';
 
-import { ClientHeader } from '@/components/notifications';
+import { ClientShell } from '@/components/client-shell';
 import type { MeResponse, SessionInfo } from '@konzia/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -71,8 +71,7 @@ export default function AccountPage() {
   }
 
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-10">
-      <ClientHeader />
+    <ClientShell width="max-w-2xl">
       <h1 className="font-display text-2xl font-bold">Bonjour {me.displayName}</h1>
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       {!me.emailVerified && (
@@ -178,6 +177,6 @@ export default function AccountPage() {
       >
         Se déconnecter
       </Button>
-    </main>
+    </ClientShell>
   );
 }

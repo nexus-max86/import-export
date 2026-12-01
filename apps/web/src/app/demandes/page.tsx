@@ -1,6 +1,6 @@
 'use client';
 
-import { ClientHeader } from '@/components/notifications';
+import { ClientShell } from '@/components/client-shell';
 import type { RequestSummary } from '@konzia/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -23,8 +23,7 @@ export default function MyRequestsPage() {
   }, [router]);
 
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-10">
-      <ClientHeader />
+    <ClientShell width="max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-bold">Mes demandes</h1>
         <Link href="/demande" className={buttonClass()}>
@@ -60,6 +59,6 @@ export default function MyRequestsPage() {
           </li>
         ))}
       </ul>
-    </main>
+    </ClientShell>
   );
 }

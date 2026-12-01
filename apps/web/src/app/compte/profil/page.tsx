@@ -1,6 +1,6 @@
 'use client';
 
-import { ClientHeader } from '@/components/notifications';
+import { ClientShell } from '@/components/client-shell';
 import {
   AddressSchema,
   UpdateProfileSchema,
@@ -45,12 +45,11 @@ export default function ProfilePage() {
   }, [load]);
 
   if (!profile) {
-    return <PageLoading width="max-w-md" />;
+    return <PageLoading width="max-w-2xl" />;
   }
 
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-10">
-      <ClientHeader />
+    <ClientShell width="max-w-2xl">
       <Link href="/compte" className="text-sm font-semibold text-primary underline">
         ← Mon compte
       </Link>
@@ -98,7 +97,7 @@ export default function ProfilePage() {
           />
         )}
       </Card>
-    </main>
+    </ClientShell>
   );
 }
 

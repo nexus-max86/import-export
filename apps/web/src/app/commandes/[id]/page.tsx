@@ -1,6 +1,6 @@
 'use client';
 
-import { ClientHeader } from '@/components/notifications';
+import { ClientShell } from '@/components/client-shell';
 import type { OrderDetail } from '@konzia/shared';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -29,8 +29,7 @@ export default function OrderPage() {
     });
   }, [id, router]);
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-10">
-      <ClientHeader />
+    <ClientShell width="max-w-3xl">
       <Link href="/commandes" className="text-sm font-semibold text-primary underline">
         ← Mes commandes
       </Link>
@@ -50,6 +49,6 @@ export default function OrderPage() {
           <CustomerOrderActions order={order} onChange={setOrder} />
         </>
       )}
-    </main>
+    </ClientShell>
   );
 }

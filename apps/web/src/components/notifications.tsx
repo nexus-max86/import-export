@@ -5,7 +5,7 @@ import { Bell } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Button, Card, Logo, Notice, Loading } from '@/components/ui';
+import { Button, Card, Notice, Loading } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 
@@ -36,16 +36,6 @@ export function NotificationBell() {
         </span>
       )}
     </Link>
-  );
-}
-
-/** En-tête des pages client connecté : logo + notifications. */
-export function ClientHeader() {
-  return (
-    <header className="flex items-center justify-between gap-3">
-      <Logo />
-      <NotificationBell />
-    </header>
   );
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { ClientHeader } from '@/components/notifications';
+import { ClientShell } from '@/components/client-shell';
 import {
   MARKETPLACES,
   RequestItemSchema,
@@ -39,16 +39,13 @@ export default function NewRequestPage() {
     void load();
   }, [load]);
 
-  if (draft === undefined) return <PageLoading width="max-w-md" />;
+  if (draft === undefined) return <PageLoading width="max-w-2xl" />;
 
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-10">
-      <div className="flex items-center justify-between">
-        <ClientHeader />
-        <Link href="/demandes" className="text-sm font-semibold text-primary underline">
-          Mes demandes
-        </Link>
-      </div>
+    <ClientShell width="max-w-2xl">
+      <Link href="/demandes" className="text-sm font-semibold text-primary underline">
+        ← Mes demandes
+      </Link>
       <h1 className="font-display text-2xl font-bold">Ma demande de devis</h1>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       <AddItem
@@ -87,7 +84,7 @@ export default function NewRequestPage() {
           <SendForm draft={draft} onSent={(id) => router.push(`/demandes/${id}`)} />
         </>
       )}
-    </main>
+    </ClientShell>
   );
 }
 

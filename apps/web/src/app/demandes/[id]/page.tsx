@@ -1,6 +1,6 @@
 'use client';
 
-import { ClientHeader } from '@/components/notifications';
+import { ClientShell } from '@/components/client-shell';
 import type { QuoteInfo, RequestDetail } from '@konzia/shared';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -45,14 +45,11 @@ export default function RequestPage() {
         <Notice tone="error">{error}</Notice>
       </main>
     );
-  if (!r) return <PageLoading width="max-w-md" />;
+  if (!r) return <PageLoading width="max-w-3xl" />;
 
   const open = ['sent', 'partially_quoted', 'quoted'].includes(r.status);
   return (
-    <main
-      className={`mx-auto flex w-full flex-col gap-5 px-4 py-10 ${quotes.length > 1 ? 'max-w-5xl' : 'max-w-2xl'}`}
-    >
-      <ClientHeader />
+    <ClientShell width={quotes.length > 1 ? 'max-w-5xl' : 'max-w-3xl'}>
       <Link href="/demandes" className="text-sm font-semibold text-primary underline">
         ← Mes demandes
       </Link>
@@ -129,6 +126,6 @@ export default function RequestPage() {
             Annuler la demande
           </Button>
         ))}
-    </main>
+    </ClientShell>
   );
 }
