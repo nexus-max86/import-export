@@ -100,3 +100,37 @@ export interface PurchasableItem {
   canPurchase: boolean;
   blockedReason: string | null;
 }
+
+/** Liste paginée des achats chez les vendeurs (espace professionnel). */
+export const ORG_PURCHASE_TABS = ['progress', 'received', 'closed', 'all'] as const;
+export type OrgPurchaseTab = (typeof ORG_PURCHASE_TABS)[number];
+export const ORG_PURCHASE_TAB_STATUSES: Record<
+  Exclude<OrgPurchaseTab, 'all'>,
+  SupplierOrderStatus[]
+> = {
+  progress: ['placed', 'shipped_by_seller', 'partially_received'],
+  received: ['received'],
+  closed: ['refunded', 'cancelled'],
+};
+
+export const OrgPurchasePageQuerySchema = z.object({
+  tab: z.enum(ORG_PURCHASE_TABS).default('progress'),
+  q: z.string().trim().max(80).optional(),
+  sort: z.enum(['date', 'amount']).default('date'),
+  dir: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce
+    .number()
+    .int()
+    .refine((n) => [25, 50, 100].includes(n), 'Taille de page : 25, 50 ou 100.')
+    .default(25),
+});
+export type OrgPurchasePageQuery = z.infer<typeof OrgPurchasePageQuerySchema>;
+
+export interface OrgPurchasePage {
+  items: SupplierOrderInfo[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<OrgPurchaseTab, number>;
+}

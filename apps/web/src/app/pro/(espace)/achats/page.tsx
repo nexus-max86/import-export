@@ -3,6 +3,7 @@
 import {
   MARKETPLACES,
   SUPPLIER_STATUS_LABELS,
+  type OrgPurchasePage,
   type PurchasableItem,
   type SupplierOrderInfo,
   type SupplierOrderStatus,
@@ -11,7 +12,7 @@ import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DataTable, TableTabs, type Column, type Sort } from '@/components/data-table';
+import { DataTable, Pagination, TableTabs, type Column, type Sort } from '@/components/data-table';
 import { Drawer, DrawerSection } from '@/components/drawer';
 import { ProNav } from '@/components/pro-nav';
 import { NewPurchaseForm, ReceiveForm } from '@/components/purchases';
@@ -22,12 +23,6 @@ import { fmtAmount, fmtDate } from '@/lib/format';
 import { useActiveOrg } from '@/lib/use-org';
 
 type Tab = 'buy' | 'progress' | 'received' | 'closed' | 'all';
-const TAB_STATUSES: Record<Exclude<Tab, 'buy' | 'all'>, SupplierOrderStatus[]> = {
-  progress: ['placed', 'shipped_by_seller', 'partially_received'],
-  received: ['received'],
-  closed: ['refunded', 'cancelled'],
-};
-const LIST_LIMIT = 200; // plafond de GET /org/supplier-orders (les plus récents)
 
 function tone(s: SupplierOrderStatus) {
   if (s === 'received') return 'ok' as const;
@@ -46,82 +41,91 @@ export default function ProPurchasesPage() {
   const router = useRouter();
   const org = useActiveOrg();
   const [items, setItems] = useState<PurchasableItem[]>();
-  const [list, setList] = useState<SupplierOrderInfo[]>();
+  const [data, setData] = useState<OrgPurchasePage>();
   const [error, setError] = useState<string>();
   const [msg, setMsg] = useState<string>();
   const [tab, setTab] = useState<Tab>();
   const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
   const [sort, setSort] = useState<Sort>({ key: 'date', dir: 'desc' });
-  const [openId, setOpenId] = useState<string>();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  // Achat ouvert dans le panneau : gardé à part pour rester affiché s'il change d'onglet.
+  const [open, setOpen] = useState<SupplierOrderInfo>();
   const [receiving, setReceiving] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!org) return;
-    setError(undefined);
-    try {
-      const [i, l] = await Promise.all([
-        api<PurchasableItem[]>('/org/purchasable-items', { org }),
-        api<SupplierOrderInfo[]>('/org/supplier-orders', { org }),
-      ]);
-      setItems(i);
-      setList(l);
-      // Premier affichage : le panier s'il reste des articles à acheter, sinon les achats en cours.
-      setTab((t) => t ?? (i.some((x) => x.quantity > x.qtyPurchased) ? 'buy' : 'progress'));
-    } catch (err) {
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setQ(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [search]);
+
+  const fail = useCallback(
+    (err: unknown) => {
       if (err instanceof ApiError && err.status === 401)
         router.replace('/connexion?suite=/pro/achats');
       else setError(err instanceof ApiError ? err.message : 'Chargement impossible.');
+    },
+    [router],
+  );
+
+  const loadItems = useCallback(async () => {
+    if (!org) return;
+    try {
+      const i = await api<PurchasableItem[]>('/org/purchasable-items', { org });
+      setItems(i);
+      // Premier affichage : le panier s'il reste des articles à acheter, sinon les achats en cours.
+      setTab((t) => t ?? (i.some((x) => x.quantity > x.qtyPurchased) ? 'buy' : 'progress'));
+    } catch (err) {
+      fail(err);
     }
-  }, [org, router]);
+  }, [org, fail]);
+
+  // Liste paginée côté serveur ; l'onglet « À acheter » garde les compteurs des autres onglets.
+  const loadPage = useCallback(async () => {
+    if (!org) return;
+    setError(undefined);
+    const params = new URLSearchParams({
+      tab: !tab || tab === 'buy' ? 'progress' : tab,
+      sort: sort.key,
+      dir: sort.dir,
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    if (q) params.set('q', q);
+    try {
+      setData(await api<OrgPurchasePage>(`/org/supplier-orders/page?${params}`, { org }));
+    } catch (err) {
+      fail(err);
+    }
+  }, [org, tab, sort, page, pageSize, q, fail]);
+
+  const load = useCallback(async () => {
+    await Promise.all([loadItems(), loadPage()]);
+  }, [loadItems, loadPage]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadItems();
+  }, [loadItems]);
+  useEffect(() => {
+    void loadPage();
+  }, [loadPage]);
 
   const closeDrawer = useCallback(() => {
-    setOpenId(undefined);
+    setOpen(undefined);
     setReceiving(false);
   }, []);
 
   const toBuy = useMemo(() => items?.filter((i) => i.quantity > i.qtyPurchased) ?? [], [items]);
-  const counts = useMemo(() => {
-    const by = (sts: SupplierOrderStatus[]) =>
-      list?.filter((so) => sts.includes(so.status)).length ?? 0;
-    return {
-      buy: toBuy.reduce((n, i) => n + (i.quantity - i.qtyPurchased), 0),
-      progress: by(TAB_STATUSES.progress),
-      received: by(TAB_STATUSES.received),
-      closed: by(TAB_STATUSES.closed),
-      all: list?.length ?? 0,
-    };
-  }, [list, toBuy]);
-
-  const rows = useMemo(() => {
-    if (!list || !tab || tab === 'buy') return undefined;
-    const q = search.trim().toLowerCase();
-    const sign = sort.dir === 'asc' ? 1 : -1;
-    return list
-      .filter((so) => tab === 'all' || TAB_STATUSES[tab].includes(so.status))
-      .filter(
-        (so) =>
-          !q ||
-          so.storeName.toLowerCase().includes(q) ||
-          (so.externalRef ?? '').toLowerCase().includes(q) ||
-          (so.sellerTrackingNumber ?? '').toLowerCase().includes(q) ||
-          so.items.some(
-            (i) =>
-              i.orderNumber.toLowerCase().includes(q) || i.description.toLowerCase().includes(q),
-          ),
-      )
-      .sort((a, b) =>
-        sort.key === 'amount'
-          ? sign * (a.amount - b.amount)
-          : sign * a.purchasedAt.localeCompare(b.purchasedAt),
-      );
-  }, [list, tab, search, sort]);
+  const counts = {
+    buy: toBuy.reduce((n, i) => n + (i.quantity - i.qtyPurchased), 0),
+    ...data?.counts,
+  };
+  const rows = tab && tab !== 'buy' ? data?.items : undefined;
 
   if (!org) return null;
-  const open = list?.find((so) => so.id === openId);
 
   async function markShipped(so: SupplierOrderInfo) {
     setError(undefined);
@@ -131,8 +135,9 @@ export default function ProPurchasesPage() {
         method: 'PATCH',
         body: { status: 'shipped_by_seller' },
       });
-      setList((l) => l?.map((x) => (x.id === so.id ? updated : x)));
+      setOpen(updated);
       setMsg('Achat marqué « expédié par le vendeur ».');
+      void loadPage();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Action impossible.');
     }
@@ -237,14 +242,15 @@ export default function ProPurchasesPage() {
         value={tab ?? 'buy'}
         onChange={(t) => {
           setTab(t);
+          setPage(1);
           setMsg(undefined);
         }}
         tabs={[
           { key: 'buy', label: 'À acheter', count: items ? counts.buy : undefined },
-          { key: 'progress', label: 'En cours', count: list ? counts.progress : undefined },
-          { key: 'received', label: 'Reçus', count: list ? counts.received : undefined },
-          { key: 'closed', label: 'Clos', count: list ? counts.closed : undefined },
-          { key: 'all', label: 'Tous', count: list ? counts.all : undefined },
+          { key: 'progress', label: 'En cours', count: counts.progress },
+          { key: 'received', label: 'Reçus', count: counts.received },
+          { key: 'closed', label: 'Clos', count: counts.closed },
+          { key: 'all', label: 'Tous', count: counts.all },
         ]}
       />
 
@@ -284,10 +290,13 @@ export default function ProPurchasesPage() {
             error={error}
             onRetry={() => void load()}
             sort={sort}
-            onSort={setSort}
-            activeId={openId}
+            onSort={(s) => {
+              setSort(s);
+              setPage(1);
+            }}
+            activeId={open?.id}
             onOpen={(so) => {
-              setOpenId(so.id);
+              setOpen(so);
               setReceiving(false);
             }}
             openLabel={(so) => `Détail de l’achat ${so.storeName} du ${fmtDate(so.purchasedAt)}`}
@@ -330,10 +339,17 @@ export default function ProPurchasesPage() {
               </p>
             }
           />
-          {list?.length === LIST_LIMIT && (
-            <p className="text-xs text-muted">
-              Seuls les {LIST_LIMIT} achats les plus récents sont affichés.
-            </p>
+          {data && data.total > 0 && (
+            <Pagination
+              page={data.page}
+              pageSize={data.pageSize}
+              total={data.total}
+              onPage={setPage}
+              onPageSize={(n) => {
+                setPageSize(n);
+                setPage(1);
+              }}
+            />
           )}
         </>
       )}
@@ -372,7 +388,7 @@ export default function ProPurchasesPage() {
                   so={open}
                   onDone={(s) => {
                     setReceiving(false);
-                    setList((l) => l?.map((x) => (x.id === s.id ? s : x)));
+                    setOpen(s);
                     setMsg('Réception enregistrée.');
                     void load();
                   }}

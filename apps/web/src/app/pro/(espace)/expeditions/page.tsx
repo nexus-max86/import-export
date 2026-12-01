@@ -4,14 +4,15 @@ import {
   SHIPMENT_MODE_LABELS,
   SHIPMENT_STATUS_LABELS,
   type OrgParcelPage,
+  type OrgShipmentPage,
   type RouteTemplateInfo,
   type ShipmentInfo,
   type ShipmentStatus,
 } from '@konzia/shared';
 import { Plus, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DataTable, TableTabs, type Column, type Sort } from '@/components/data-table';
+import { useCallback, useEffect, useState } from 'react';
+import { DataTable, Pagination, TableTabs, type Column, type Sort } from '@/components/data-table';
 import { Drawer } from '@/components/drawer';
 import { ProNav } from '@/components/pro-nav';
 import { NewShipmentForm, ShipmentDetail, shipmentTone } from '@/components/shipments';
@@ -30,35 +31,53 @@ const TAB_LABELS: Record<Tab, string> = {
   cancelled: 'Annulées',
   all: 'Toutes',
 };
-const LIST_LIMIT = 100; // plafond de GET /org/shipments (les plus récentes)
 
 const lastStep = (s: ShipmentInfo) => s.events.filter((e) => e.kind !== 'anomaly').at(-1);
 
 export default function ProShipmentsPage() {
   const router = useRouter();
   const org = useActiveOrg();
-  const [list, setList] = useState<ShipmentInfo[]>();
+  const [data, setData] = useState<OrgShipmentPage>();
   const [available, setAvailable] = useState<OrgParcelPage['items']>([]);
   const [steps, setSteps] = useState<RouteTemplateInfo['steps']>([]);
   const [error, setError] = useState<string>();
   const [msg, setMsg] = useState<string>();
   const [tab, setTab] = useState<Tab>('all');
   const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
   const [sort, setSort] = useState<Sort>({ key: 'created', dir: 'desc' });
-  const [openId, setOpenId] = useState<string>();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  // Expédition ouverte dans le panneau : gardée à part pour rester affichée si elle change d'onglet.
+  const [open, setOpen] = useState<ShipmentInfo>();
   const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setQ(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [search]);
 
   const load = useCallback(async () => {
     if (!org) return;
     setError(undefined);
+    const params = new URLSearchParams({
+      tab,
+      dir: sort.dir,
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    if (q) params.set('q', q);
     try {
       const [s, p, t] = await Promise.all([
-        api<ShipmentInfo[]>('/org/shipments', { org }),
+        api<OrgShipmentPage>(`/org/shipments/page?${params}`, { org }),
         // Colis fermés pas encore rattachés à une expédition.
         api<OrgParcelPage>('/org/parcels/page?tab=to_ship&pageSize=100', { org }),
         api<RouteTemplateInfo[]>('/org/route-templates', { org }),
       ]);
-      setList(s);
+      setData(s);
       setAvailable(p.items);
       setSteps(t.find((x) => x.global)?.steps ?? []);
     } catch (err) {
@@ -66,49 +85,18 @@ export default function ProShipmentsPage() {
         router.replace('/connexion?suite=/pro/expeditions');
       else setError(err instanceof ApiError ? err.message : 'Chargement impossible.');
     }
-  }, [org, router]);
+  }, [org, router, tab, sort, page, pageSize, q]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const closeDrawer = useCallback(() => setOpenId(undefined), []);
+  const closeDrawer = useCallback(() => setOpen(undefined), []);
   const closeCreate = useCallback(() => setCreating(false), []);
 
-  const counts = useMemo(
-    () =>
-      Object.fromEntries(
-        TABS.map((t) => [
-          t,
-          t === 'all' ? (list?.length ?? 0) : (list?.filter((s) => s.status === t).length ?? 0),
-        ]),
-      ) as Record<Tab, number>,
-    [list],
-  );
-
-  const rows = useMemo(() => {
-    if (!list) return undefined;
-    const q = search.trim().toLowerCase();
-    const sign = sort.dir === 'asc' ? 1 : -1;
-    return list
-      .filter((s) => tab === 'all' || s.status === tab)
-      .filter(
-        (s) =>
-          !q ||
-          [s.origin, s.destination, s.carrier, s.trackingNumber, s.reference]
-            .filter(Boolean)
-            .some((v) => v!.toLowerCase().includes(q)) ||
-          s.parcels.some((p) => p.code.toLowerCase().includes(q)),
-      )
-      .sort((a, b) =>
-        sort.key === 'parcels'
-          ? sign * (a.parcels.length - b.parcels.length)
-          : sign * a.createdAt.localeCompare(b.createdAt),
-      );
-  }, [list, tab, search, sort]);
-
   if (!org) return null;
-  const open = list?.find((s) => s.id === openId);
+  const counts = data?.counts;
+  const rows = data?.items;
 
   const columns: Column<ShipmentInfo>[] = [
     {
@@ -133,7 +121,6 @@ export default function ProShipmentsPage() {
     {
       key: 'parcels',
       label: 'Colis',
-      sortKey: 'parcels',
       numeric: true,
       cell: (s) => s.parcels.length,
     },
@@ -214,11 +201,14 @@ export default function ProShipmentsPage() {
       <TableTabs
         label="Filtrer les expéditions"
         value={tab}
-        onChange={setTab}
+        onChange={(t) => {
+          setTab(t);
+          setPage(1);
+        }}
         tabs={TABS.map((t) => ({
           key: t,
           label: TAB_LABELS[t],
-          count: list ? counts[t] : undefined,
+          count: counts?.[t],
         }))}
       />
 
@@ -230,9 +220,12 @@ export default function ProShipmentsPage() {
         error={error}
         onRetry={() => void load()}
         sort={sort}
-        onSort={setSort}
-        activeId={openId}
-        onOpen={(s) => setOpenId(s.id)}
+        onSort={(x) => {
+          setSort(x);
+          setPage(1);
+        }}
+        activeId={open?.id}
+        onOpen={setOpen}
         openLabel={(s) => `Détail de l’expédition ${s.origin} → ${s.destination}`}
         toolbar={
           <label className="flex min-h-10 w-full items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 focus-within:ring-2 focus-within:ring-primary sm:w-80">
@@ -274,10 +267,17 @@ export default function ProShipmentsPage() {
           </EmptyState>
         }
       />
-      {list?.length === LIST_LIMIT && (
-        <p className="text-xs text-muted">
-          Seules les {LIST_LIMIT} expéditions les plus récentes sont affichées.
-        </p>
+      {data && data.total > 0 && (
+        <Pagination
+          page={data.page}
+          pageSize={data.pageSize}
+          total={data.total}
+          onPage={setPage}
+          onPageSize={(n) => {
+            setPageSize(n);
+            setPage(1);
+          }}
+        />
       )}
 
       <Drawer
@@ -295,6 +295,11 @@ export default function ProShipmentsPage() {
               onChanged={(m) => {
                 setMsg(m);
                 void load();
+                // Rafraîchit l'expédition ouverte (statut, colis, étapes), même hors de l'onglet.
+                void api<ShipmentInfo>(`/org/shipments/${open.id}`, { org }).then(
+                  setOpen,
+                  () => undefined,
+                );
               }}
             />
           </div>
@@ -308,8 +313,8 @@ export default function ProShipmentsPage() {
             onCreated={(s) => {
               setCreating(false);
               setMsg('Expédition créée.');
-              setList((l) => [s, ...(l ?? [])]);
-              setOpenId(s.id);
+              setOpen(s);
+              void load();
             }}
           />
         </div>

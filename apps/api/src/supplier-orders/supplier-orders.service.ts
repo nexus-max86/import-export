@@ -14,6 +14,10 @@ import {
   type ReceiveInput,
   type SupplierOrderInfo,
   type SupplierOrderInput,
+  ORG_PURCHASE_TAB_STATUSES,
+  ORG_PURCHASE_TABS,
+  type OrgPurchasePage,
+  type OrgPurchasePageQuery,
 } from '@konzia/shared';
 import { WarehouseService } from '../warehouse/warehouse.service';
 import { AuditService } from '../audit/audit.service';
@@ -383,6 +387,57 @@ export class SupplierOrdersService {
         })
       ).map(toInfo),
     );
+  }
+
+  /** Liste paginée côté serveur : onglets par statut, recherche, tri par date ou montant. */
+  page(userId: string, org: OrgContext, q: OrgPurchasePageQuery): Promise<OrgPurchasePage> {
+    return this.db.run(userId, async (tx) => {
+      const base: Prisma.SupplierOrderWhereInput = { organizationId: org.organizationId };
+      if (q.q) {
+        const c = { contains: q.q, mode: 'insensitive' as const };
+        base.OR = [
+          { storeName: c },
+          { externalRef: c },
+          { sellerTrackingNumber: c },
+          { items: { some: { orderItem: { description: c } } } },
+          { items: { some: { orderItem: { order: { number: c } } } } },
+        ];
+      }
+      const grouped = await tx.supplierOrder.groupBy({
+        by: ['status'],
+        where: base,
+        _count: { _all: true },
+      });
+      const by = new Map(grouped.map((g) => [g.status as string, g._count._all]));
+      const counts = Object.fromEntries(
+        ORG_PURCHASE_TABS.map((t) => [
+          t,
+          t === 'all'
+            ? grouped.reduce((n, g) => n + g._count._all, 0)
+            : ORG_PURCHASE_TAB_STATUSES[t].reduce((n, st) => n + (by.get(st) ?? 0), 0),
+        ]),
+      ) as OrgPurchasePage['counts'];
+      const rows = await tx.supplierOrder.findMany({
+        where:
+          q.tab === 'all'
+            ? base
+            : { AND: [base, { status: { in: ORG_PURCHASE_TAB_STATUSES[q.tab] } }] },
+        select: SUPPLIER_SELECT,
+        orderBy: [
+          q.sort === 'amount' ? { amount: q.dir } : { purchasedAt: q.dir },
+          { createdAt: 'desc' },
+        ],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+      });
+      return {
+        items: rows.map(toInfo),
+        total: counts[q.tab],
+        page: q.page,
+        pageSize: q.pageSize,
+        counts,
+      };
+    });
   }
 
   get(userId: string, org: OrgContext, id: string): Promise<SupplierOrderInfo> {
