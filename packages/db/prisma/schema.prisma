@@ -1355,6 +1355,8 @@ model OrderHandoverCode {
   customerUserId String    @map("customer_user_id") @db.Uuid
   code           String
   failedAttempts Int       @default(0) @map("failed_attempts")
+  /// Erreurs cumulées : au-delà de 15, la vérification est bloquée (support Konzia).
+  totalFailed    Int       @default(0) @map("total_failed")
   lockedUntil    DateTime? @map("locked_until") @db.Timestamptz(3)
   verifiedAt     DateTime? @map("verified_at") @db.Timestamptz(3)
   verifiedBy     String?   @map("verified_by") @db.Uuid

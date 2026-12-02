@@ -183,4 +183,26 @@ describe('Avis et signalements', () => {
       })
       .expect(401);
   });
+
+  it('signalements limités à 10 par heure et par compte', async () => {
+    const other = await actor(t, 'Mwamba');
+    const orgs: string[] = [];
+    for (let i = 0; i < 11; i++) orgs.push(await createOrg(other, `Org ${i}`));
+    const slugs = await Promise.all(orgs.map((o) => approveOrg(t, o)));
+    for (let i = 0; i < 10; i++)
+      await ruth.agent
+        .post('/api/reports', {
+          target: { type: 'organization', slug: slugs[i] },
+          category: 'other',
+          details: 'Signalement de test numéro ' + i,
+        })
+        .expect(201);
+    await ruth.agent
+      .post('/api/reports', {
+        target: { type: 'organization', slug: slugs[10] },
+        category: 'other',
+        details: 'Un signalement de trop.',
+      })
+      .expect(429);
+  });
 });

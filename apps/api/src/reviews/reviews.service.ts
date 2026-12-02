@@ -13,6 +13,7 @@ import type {
   ReviewSummary,
 } from '@konzia/shared';
 import { AuditService } from '../audit/audit.service';
+import { RateLimitService } from '../common/rate-limit.service';
 import type { OrgContext } from '../tenancy/org-context';
 import { TenantDb, type TenantTx } from '../tenancy/tenant-db.service';
 
@@ -78,6 +79,7 @@ export class ReviewsService {
   constructor(
     private readonly db: TenantDb,
     private readonly audit: AuditService,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   create(userId: string, orderId: string, input: ReviewInput): Promise<ReviewInfo> {
@@ -172,7 +174,9 @@ export class ReviewsService {
   }
 
   /** Signalement d'un commissionnaire (par son adresse publique) ou d'un avis. */
-  report(userId: string, input: ReportInput): Promise<ReportInfo> {
+  async report(userId: string, input: ReportInput): Promise<ReportInfo> {
+    // Contre l'abus : 10 signalements par heure et par compte.
+    await this.rateLimit.consume(`report:${userId}`, 10, 3600);
     return this.db.run(userId, async (tx) => {
       let organizationId: string;
       let targetId: string;

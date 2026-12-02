@@ -613,7 +613,7 @@ export class OrdersService {
           entityType: 'order',
           entityId: orderId,
         });
-      return (r?.result ?? 'none') as 'ok' | 'already' | 'wrong' | 'locked' | 'none';
+      return (r?.result ?? 'none') as 'ok' | 'already' | 'wrong' | 'locked' | 'blocked' | 'none';
     });
     if (result === 'cancelled') throw new ConflictException('Commande annulée.');
     if (result === 'already') throw new ConflictException('Remise déjà confirmée.');
@@ -621,6 +621,11 @@ export class OrdersService {
       throw new BadRequestException('Ce client n’a pas de compte Konzia : pas de code de remise.');
     if (result === 'wrong')
       throw new BadRequestException('Code incorrect : demandez au client de le relire.');
+    if (result === 'blocked')
+      throw new HttpException(
+        'Trop d’erreurs sur ce code : la vérification est bloquée. Contactez l’équipe Konzia pour confirmer la remise.',
+        HttpStatus.LOCKED,
+      );
     if (result === 'locked')
       throw new HttpException(
         'Trop d’essais : réessayez dans 15 minutes, avec le code affiché chez le client.',

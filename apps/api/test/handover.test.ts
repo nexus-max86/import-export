@@ -96,6 +96,21 @@ describe('Code de remise', () => {
     await hand(kaseba, code!).expect(201);
   });
 
+  it('au-delà de 15 erreurs cumulées, la vérification est bloquée même avec le bon code', async () => {
+    const { code } = await myCode();
+    const wrong = code === '0000' ? '1111' : '0000';
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 5; i++) await hand(kaseba, wrong);
+      await t.prisma.orderHandoverCode.update({
+        where: { orderId },
+        data: { lockedUntil: new Date(Date.now() - 1000) },
+      });
+    }
+    const res = await hand(kaseba, code!).expect(423);
+    expect(res.body.message).toMatch(/Contactez l’équipe Konzia/);
+    expect((await myCode()).verifiedAt).toBeNull();
+  });
+
   it('ni vendeuse ni autre organisation ; format vérifié', async () => {
     const { code } = await myCode();
     const vendeuse = await actor(t, 'Vendeuse');
