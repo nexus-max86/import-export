@@ -134,10 +134,30 @@ describe('Isolation entre commissionnaires', () => {
       })
       .set(...asOrg(orgA))
       .expect(201);
-    // Un colis avec cet article reçu, et sa photo.
+    // Tarifs publiés (R-10).
+    await a.agent
+      .put('/api/org/rates', {
+        rates: [
+          {
+            mode: 'air',
+            pricePerKg: 1200,
+            currency: 'USD',
+            leadTimeMinDays: 10,
+            leadTimeMaxDays: 21,
+          },
+        ],
+      })
+      .set(...asOrg(orgA))
+      .expect(200);
+    // Réception contrôlée dans un entrepôt (R-3), puis un colis avec cet article et sa photo.
+    const warehouse = await a.agent
+      .post('/api/org/warehouses', { name: 'Entrepôt A' })
+      .set(...asOrg(orgA))
+      .expect(201);
     await a.agent
       .post(`/api/org/supplier-orders/${so.body.id}/receive`, {
-        items: [{ orderItemId: orderA.body.items[0].id, qtyReceived: 1 }],
+        warehouseId: warehouse.body.id,
+        items: [{ orderItemId: orderA.body.items[0].id, qtyReceived: 1, condition: 'ok' }],
       })
       .set(...asOrg(orgA))
       .expect(201);
@@ -204,6 +224,12 @@ describe('Isolation entre commissionnaires', () => {
         category: 'delay',
         description: 'Aucune nouvelle depuis trois semaines.',
       })
+      .expect(201);
+    // Un avis du client sur la commande, une fois terminée (P1-4).
+    await t.prisma
+      .$executeRaw`UPDATE orders SET status = 'completed' WHERE id = ${accepted.body.orderId}::uuid`;
+    await buyer.agent
+      .post(`/api/orders/${accepted.body.orderId}/review`, { rating: 5, comment: 'Parfait.' })
       .expect(201);
     await t.prisma.organization.update({ where: { id: orgA }, data: { status: 'pending' } });
     await a.agent

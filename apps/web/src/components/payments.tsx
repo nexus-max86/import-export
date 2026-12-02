@@ -17,7 +17,7 @@ import { api, ApiError, apiUpload } from '@/lib/api';
 import { fmtAmount, fmtDate } from '@/lib/format';
 import { inputToMinor, minorToInput } from '@/lib/money-input';
 
-const tone = (s: PaymentInfo['status']) =>
+export const paymentTone = (s: PaymentInfo['status']) =>
   s === 'confirmed'
     ? 'ok'
     : s === 'pending_verification'
@@ -50,7 +50,7 @@ export function PaymentHistory({
                 </span>
               )}
             </strong>
-            <StatusPill tone={tone(p.status)}>{PAYMENT_STATE_LABELS[p.status]}</StatusPill>
+            <StatusPill tone={paymentTone(p.status)}>{PAYMENT_STATE_LABELS[p.status]}</StatusPill>
           </div>
           <span className="text-muted">
             {[
@@ -157,7 +157,9 @@ export function CustomerPayments({
     .filter((p) => p.status === 'pending_verification')
     .reduce((s, p) => s + p.orderAmount, 0);
   const remaining = Math.max(order.finalAmount - paid - pending, 0);
-  const open = order.status !== 'cancelled' && order.status !== 'completed';
+  // Décision D-1 : une commande terminée avec un solde dû accepte encore une déclaration.
+  const owes = order.paymentStatus === 'unpaid' || order.paymentStatus === 'partially_paid';
+  const open = order.status !== 'cancelled' && (order.status !== 'completed' || owes);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -211,7 +213,7 @@ export function CustomerPayments({
         {pending > 0 && ` · ${fmtAmount(pending, order.currency)} à vérifier`}
       </p>
       {open && remaining > 0 && info && (
-        <div className="flex flex-col gap-2 rounded-lg bg-copper-soft p-3 text-sm">
+        <div className="flex flex-col gap-2 rounded-lg bg-primary-soft p-3 text-sm">
           <strong>Comment payer {info.organizationName}</strong>
           {info.instructions.length === 0 && (
             <span>
@@ -266,7 +268,7 @@ export function CustomerPayments({
             label="Référence de la transaction"
             placeholder="Ex. : MP241121.1042.K93811"
           />
-          <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-line px-4 text-sm font-semibold focus-within:ring-2 focus-within:ring-copper">
+          <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-line px-4 text-sm font-semibold focus-within:ring-2 focus-within:ring-primary">
             {proof
               ? `Preuve : ${proof.name} (changer)`
               : 'Joindre une capture ou un reçu (recommandé)'}
@@ -304,7 +306,7 @@ export function CustomerPayments({
           p.status === 'pending_verification' && p.declaredByCustomer ? (
             <button
               type="button"
-              className="self-start text-sm font-semibold text-copper underline"
+              className="self-start text-sm font-semibold text-primary underline"
               onClick={async () => {
                 await api(`/payments/${p.id}/cancel`, { method: 'POST' });
                 await load();

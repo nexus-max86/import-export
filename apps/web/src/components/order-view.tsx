@@ -4,13 +4,14 @@ import { Card } from '@/components/ui';
 import { fmtAmount, fmtDate } from '@/lib/format';
 
 /** Vue d'une commande commune au client et au commissionnaire. */
-const EVENT_LABELS: Record<string, string> = {
+export const EVENT_LABELS: Record<string, string> = {
   created: 'Commande créée',
   adjustment_proposed: 'Ajustement proposé',
   adjustment_accepted: 'Ajustement accepté',
   adjustment_rejected: 'Ajustement refusé',
   adjustment_cancelled: 'Ajustement annulé',
   purchase_rule_changed: 'Règle d’achat modifiée',
+  handover_confirmed: 'Remise confirmée (code du client vérifié)',
 };
 
 export function OrderView({ order }: { order: OrderDetail }) {

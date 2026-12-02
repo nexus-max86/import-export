@@ -12,8 +12,12 @@ import {
 } from '@nestjs/common';
 import {
   AdminDecisionSchema,
+  ResolveReportSchema,
+  type ResolveReportInput,
+  type AdminReportRow,
   AdminListQuerySchema,
   type AdminAuditRow,
+  type AdminHealth,
   type AdminListQuery,
   type AdminOrderRow,
   type AdminOrganizationDetail,
@@ -105,9 +109,52 @@ export class AdminController {
     return this.decisions.decideUser(auth.userId, id, 'reactivate', body.reason);
   }
 
+  @Get('reports')
+  reports(
+    @Auth() auth: AuthContext,
+    @ListQuery() q: AdminListQuery,
+  ): Promise<AdminPage<AdminReportRow>> {
+    return this.admin.reports(auth.userId, q);
+  }
+
+  @Post('reports/:id/resolve')
+  @HttpCode(204)
+  async resolveReport(
+    @Auth() auth: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodBody(ResolveReportSchema)) body: ResolveReportInput,
+  ): Promise<void> {
+    await this.decisions.resolveReport(auth.userId, id, body.decision, body.resolution);
+  }
+
+  @Post('reviews/:id/hide')
+  @HttpCode(204)
+  async hideReview(
+    @Auth() auth: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodBody(AdminDecisionSchema)) body: { reason: string },
+  ): Promise<void> {
+    await this.decisions.moderateReview(auth.userId, id, 'hide', body.reason);
+  }
+
+  @Post('reviews/:id/unhide')
+  @HttpCode(204)
+  async unhideReview(
+    @Auth() auth: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodBody(AdminDecisionSchema)) body: { reason: string },
+  ): Promise<void> {
+    await this.decisions.moderateReview(auth.userId, id, 'unhide', body.reason);
+  }
+
   @Get('overview')
   overview(@Auth() auth: AuthContext): Promise<AdminOverview> {
     return this.admin.overview(auth.userId);
+  }
+
+  @Get('health')
+  health(@Auth() auth: AuthContext): Promise<AdminHealth> {
+    return this.admin.health(auth.userId);
   }
 
   @Get('users')

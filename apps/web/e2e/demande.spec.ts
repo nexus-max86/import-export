@@ -69,9 +69,12 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await login(pro, proEmail);
   await pro.getByRole('button', { name: new RegExp(orgName) }).click();
   await pro.getByRole('link', { name: 'Demandes', exact: true }).click();
-  await expect(pro.getByText('À traiter (1)')).toBeVisible();
+  await expect(pro.getByRole('tab', { name: /À traiter\s*1/ })).toBeVisible();
   await expect(pro.getByRole('link', { name: 'Notifications, 1 non lue(s)' })).toBeVisible();
-  await pro.getByRole('link', { name: /Ruth/ }).click();
+  await shot(pro, '02b-pro-demandes');
+  await pro.getByRole('button', { name: /Ruth/ }).click();
+  // Attendre la fiche : le titre du premier article figure aussi dans la liste.
+  await expect(pro).toHaveURL(/\/pro\/demandes\/[0-9a-f-]{36}$/);
   await expect(pro.getByText('Robe midi plissée à col montant (exemple)')).toBeVisible();
   await expect(pro.getByText('Organiseur de cuisine en bambou')).toBeVisible();
   await expect(pro.getByText('Lue')).toBeVisible();
@@ -111,7 +114,8 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await expect(client.getByText(/· Devis version 1 accepté$/)).toBeVisible();
 
   await pro.getByRole('link', { name: 'Commandes', exact: true }).click();
-  await pro.getByText(/KZ-\d{4}-\d{6}/).click();
+  await pro.getByRole('button', { name: /KZ-\d{4}-\d{6}/ }).click();
+  await pro.getByRole('link', { name: 'Ouvrir la fiche' }).click();
 
   // --- Ajustement de prix : sans effet avant l'accord du client ---
   await pro.getByRole('button', { name: 'Proposer un ajustement de prix' }).click();
@@ -140,8 +144,11 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await expect(pro.getByText('Ruth', { exact: false }).first()).toBeVisible();
   await pro.getByRole('button', { name: 'Confirmer la réception' }).click();
   await expect(pro.getByText('Paiement de 91,28 USD confirmé.')).toBeVisible();
-  await expect(pro.getByText('Aucun solde en attente : tout est payé.')).toBeVisible();
+  await pro.getByRole('tab', { name: /Tous les paiements/ }).click();
+  await expect(pro.getByText('Confirmé').first()).toBeVisible();
   await shot(pro, '06-pro-paiements');
+  await pro.getByRole('tab', { name: /Soldes clients/ }).click();
+  await expect(pro.getByText('Aucun solde en attente')).toBeVisible();
 
   await client.reload();
   await expect(client.getByText('Payée').first()).toBeVisible();
@@ -149,9 +156,10 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
 
   await pro.getByRole('link', { name: 'Commandes', exact: true }).click();
   await pro
-    .getByText(/KZ-\d{4}-\d{6}/)
+    .getByRole('button', { name: /KZ-\d{4}-\d{6}/ })
     .first()
     .click();
+  await pro.getByRole('link', { name: 'Ouvrir la fiche' }).click();
   await pro.getByRole('button', { name: 'Passer à « Achat en cours »' }).click();
   await expect(pro.getByText('Achat en cours').first()).toBeVisible();
 
@@ -200,6 +208,14 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await pro.getByRole('button', { name: 'Enregistrer la règle' }).click();
   await expect(pro.getByText('Règle d’achat modifiée')).toBeVisible();
 
+  // --- Entrepôt (R-3) : créé avant la réception, pour contrôler les articles à leur arrivée ---
+  await pro.getByRole('link', { name: 'Entrepôt', exact: true }).click();
+  await pro.getByRole('tab', { name: /Entrepôts/ }).click();
+  await pro.getByLabel('Nom').fill('Entrepôt Guangzhou');
+  await pro.getByLabel('Ville (facultatif)').fill('Guangzhou');
+  await pro.getByRole('button', { name: 'Créer l’entrepôt' }).click();
+  await expect(pro.getByText('Entrepôt créé.')).toBeVisible();
+
   // --- Achat groupé chez un vendeur : articles de deux commandes dans un même panier ---
   await pro.getByRole('link', { name: 'Achats', exact: true }).click();
   await pro.getByRole('checkbox', { name: /Acheter Robe/ }).check();
@@ -209,12 +225,41 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await pro.getByLabel('Boutique ou vendeur').fill('SHEIN');
   await pro.getByLabel('Montant payé au vendeur').fill('118,40');
   await pro.getByRole('button', { name: 'Enregistrer l’achat' }).click();
-  await expect(pro.getByText('payé 118,40', { exact: false })).toBeVisible();
   await expect(pro.getByText('Aucun article à acheter pour l’instant.')).toBeVisible();
+  await pro.getByRole('tab', { name: /En cours/ }).click();
+  await expect(pro.getByText(/118,40/).first()).toBeVisible();
   await shot(pro, '09-pro-achats');
+  await pro.getByRole('button', { name: /SHEIN/ }).first().click();
   await pro.getByRole('button', { name: 'Réception à l’entrepôt' }).click();
+  // Réception sans contrôle : les articles seront contrôlés depuis l'écran Entrepôt.
+  await pro
+    .getByLabel('Entrepôt de réception')
+    .selectOption({ label: 'Sans contrôle pour l’instant' });
   await pro.getByRole('button', { name: 'Enregistrer la réception' }).click();
-  await expect(pro.getByText('Reçu', { exact: true })).toBeVisible();
+  await expect(pro.getByText('Réception enregistrée.')).toBeVisible();
+  await expect(pro.getByRole('dialog').getByText('Reçu', { exact: true })).toBeVisible();
+  await pro.keyboard.press('Escape');
+  // Contrôle après coup (R-3) : un article conforme avec son emplacement, un autre endommagé.
+  await pro.getByRole('link', { name: 'Entrepôt', exact: true }).click();
+  await expect(pro.getByRole('tab', { name: /À contrôler\s*3/ })).toBeVisible();
+  await pro.getByRole('button', { name: /^Chaussures de sécurité/ }).click();
+  const control = pro.getByRole('dialog', { name: 'Contrôler des articles reçus' });
+  await control.getByLabel('Emplacement').fill('B-12');
+  await control.getByRole('button', { name: 'Enregistrer le contrôle' }).click();
+  await expect(pro.getByText('1 article(s) contrôlé(s).')).toBeVisible();
+  await pro.getByRole('button', { name: /^Robe midi plissée/ }).click();
+  await control.getByLabel(/^État de /).selectOption({ label: 'Endommagé' });
+  await control.getByLabel('Problème constaté (obligatoire)').fill('Couture déchirée');
+  await control.getByRole('button', { name: 'Enregistrer le contrôle' }).click();
+  await expect(pro.getByRole('tab', { name: /Endommagés ou incomplets\s*1/ })).toBeVisible();
+  await expect(pro.getByRole('tab', { name: /À contrôler\s*1/ })).toBeVisible();
+  await pro.getByRole('tab', { name: /Disponibles/ }).click();
+  await expect(
+    pro.getByRole('button', {
+      name: /Chaussures de sécurité.*3 contrôlé\(s\).*Entrepôt Guangzhou · B-12/,
+    }),
+  ).toBeVisible();
+  await shot(pro, '09b-pro-entrepot');
 
   // Le client voit l'avancement, jamais le coût réel ni la boutique.
   await client.reload();
@@ -223,6 +268,8 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
 
   // --- Colis partagé par deux clients (écran 09) ---
   await pro.getByRole('link', { name: 'Colis', exact: true }).click();
+  await expect(pro.getByText(/attendent? d’être mis en colis/)).toBeVisible();
+  await pro.getByRole('button', { name: 'Nouveau colis' }).click();
   await pro.getByLabel('Diviseur volumétrique du transporteur').selectOption('6000');
   await pro.getByRole('button', { name: 'Créer le colis' }).click();
   await expect(pro.getByRole('heading', { name: /^KZ-P-[0-9A-Z]{6}$/ })).toBeVisible();
@@ -251,12 +298,18 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await pro.getByRole('button', { name: 'Fermer le colis' }).click();
   await expect(pro.getByText('Colis fermé.')).toBeVisible();
   await shot(pro, '10-pro-colis');
+  await pro.getByRole('link', { name: 'Colis', exact: true }).click();
+  await pro.getByRole('tab', { name: /À expédier/ }).click();
+  await expect(pro.getByText('Fermé, à expédier').first()).toBeVisible();
+  await shot(pro, '10b-pro-colis-liste');
 
   await client.reload();
   await expect(client.getByText('En préparation logistique').first()).toBeVisible();
 
   // --- Expédition : une étape enregistrée une fois vaut pour tous ses colis ---
   await pro.getByRole('link', { name: 'Expéditions', exact: true }).click();
+  await expect(pro.getByText(/colis fermés? en attente/)).toBeVisible();
+  await pro.getByRole('button', { name: 'Nouvelle expédition' }).click();
   await pro.getByLabel('Départ').fill('Guangzhou');
   await pro.getByLabel('Arrivée').fill('Lubumbashi');
   await pro.getByRole('button', { name: 'Créer l’expédition' }).click();
@@ -269,8 +322,10 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
     .selectOption({ label: 'Expédié vers la RDC' });
   await pro.getByRole('button', { name: 'Enregistrer l’étape' }).click();
   await expect(pro.getByText('Étape enregistrée pour tous les colis.')).toBeVisible();
-  await expect(pro.getByText('En route')).toBeVisible();
+  await expect(pro.getByRole('dialog').getByText('En route')).toBeVisible();
   await shot(pro, '11-pro-expedition');
+  await pro.keyboard.press('Escape');
+  await shot(pro, '11b-pro-expeditions-liste');
 
   await client.reload();
   await expect(client.getByText('En transport').first()).toBeVisible();
@@ -282,6 +337,20 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   await expect(client.getByText('Chaussures de sécurité')).toHaveCount(0);
   await expect(client.getByText('Patrick', { exact: false })).toHaveCount(0);
   await shot(client, '12-client-suivi-colis');
+
+  // --- Code de remise (D-2) : le client le voit ; le commissionnaire le saisit sans le connaître ---
+  await expect(client.getByRole('heading', { name: 'Code de remise' })).toBeVisible();
+  const code = (await client.locator('p[aria-label^="Code de remise"]').textContent())!.trim();
+  expect(code).toMatch(/^\d{4}$/);
+  const orderId = client.url().match(/commandes\/([0-9a-f-]{36})/)![1];
+  await pro.goto(`/pro/commandes/${orderId}`);
+  await expect(pro.getByText(code, { exact: true })).toHaveCount(0);
+  await pro.getByLabel('Code donné par le client').fill(code);
+  await pro.getByRole('button', { name: 'Vérifier le code' }).click();
+  await expect(pro.getByText(/Remise confirmée par le code du client/)).toBeVisible();
+  await shot(pro, '12b-pro-remise-confirmee');
+  await client.reload();
+  await expect(client.getByText(/Remise confirmée par votre code/)).toBeVisible();
 
   // --- Notifications du client : chaque étape importante, sans rien demander ---
   await client.getByRole('link', { name: /^Notifications/ }).click();
@@ -296,4 +365,22 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   const download = pro.waitForEvent('download');
   await pro.getByRole('button', { name: 'Exporter les colis (Excel)' }).click();
   expect((await download).suggestedFilename()).toMatch(/^konzia-colis-\d{4}-\d{2}-\d{2}\.csv$/);
+
+  // --- Devis, rapports (propriétaire), mes colis et aide (client) ---
+  await pro.getByRole('link', { name: 'Devis', exact: true }).click();
+  await pro.getByRole('tab', { name: /Acceptés/ }).click();
+  await expect(pro.getByRole('button', { name: /Ruth/ }).first()).toBeVisible();
+  await shot(pro, '19-pro-devis');
+  await pro.getByRole('link', { name: 'Rapports', exact: true }).click();
+  await expect(pro.getByRole('heading', { name: 'Clients les plus actifs' })).toBeVisible();
+  await expect(pro.getByText('Créées', { exact: true })).toBeVisible();
+  await shot(pro, '20-pro-rapports');
+  await client.goto('/colis');
+  await expect(client.getByRole('heading', { name: 'Mes colis' })).toBeVisible();
+  await expect(client.getByText(/^KZ-P-/).first()).toBeVisible();
+  await expect(client.getByText('Chaussures de sécurité')).toHaveCount(0);
+  await shot(client, '21-client-mes-colis');
+  await client.goto('/aide');
+  await client.getByText('À quoi sert le code de remise ?').click();
+  await expect(client.getByText(/seulement quand vous recevez vos articles/)).toBeVisible();
 });

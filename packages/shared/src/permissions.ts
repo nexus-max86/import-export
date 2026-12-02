@@ -26,6 +26,8 @@ export const PERMISSIONS = [
   'supplier_order.view',
   'order.purchase_rule.edit',
   'parcel.manage',
+  'warehouse.manage',
+  'stock.control',
   'shipment.manage',
   'tracking.record',
   'parcel.deliver',
@@ -37,6 +39,7 @@ export const PERMISSIONS = [
   'finance.margins.view',
   'export.csv',
   'dispute.respond',
+  'review.reply',
   'audit.view_own_org',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
@@ -58,6 +61,7 @@ const SALES: Permission[] = [
   'order.purchase_rule.edit',
   'payment.view',
   'dispute.respond',
+  'review.reply',
 ];
 
 export const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
@@ -70,12 +74,15 @@ export const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
     'order.status.update',
     'supplier_order.manage',
     'supplier_order.view',
+    'stock.control',
   ]),
   logistics: new Set<Permission>([
     'customer.view',
     'order.view',
     'order.status.update',
     'parcel.manage',
+    'warehouse.manage',
+    'stock.control',
     'shipment.manage',
     'tracking.record',
     'parcel.deliver',

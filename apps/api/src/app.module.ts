@@ -15,6 +15,9 @@ import { FxModule } from './fx/fx.module';
 import { GeoModule } from './geo/geo.module';
 import { HealthController } from './health/health.controller';
 import { OrdersModule } from './orders/orders.module';
+import { OverviewModule } from './overview/overview.module';
+import { WarehouseModule } from './warehouse/warehouse.module';
+import { ReviewsModule } from './reviews/reviews.module';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { PaymentsModule } from './payments/payments.module';
 import { SupplierOrdersModule } from './supplier-orders/supplier-orders.module';
@@ -70,6 +73,9 @@ const env = loadEnv();
     FxModule,
     QuotesModule,
     OrdersModule,
+    OverviewModule,
+    WarehouseModule,
+    ReviewsModule,
     PaymentsModule,
     SupplierOrdersModule,
     ParcelsModule,

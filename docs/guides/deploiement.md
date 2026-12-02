@@ -60,12 +60,37 @@ Plus ceux demandés par Brevo (SPF, DKIM, DMARC) pour que les e-mails n'arrivent
    - `/opt/konzia/staging.env` ← idem, avec **d'autres mots de passe** et `APP_URL=https://staging.<domaine>`
 
    Puis `chmod 600 /opt/konzia/*.env`. Générez chaque secret avec `openssl rand -hex 32` (et `openssl rand -base64 32` pour `FILES_ENCRYPTION_KEY`).
+
+   **`APP_URL` est obligatoire** (ex. `https://app.<domaine>`) : l'API s'en sert pour les liens des e-mails, et le site pour `sitemap.xml` et `robots.txt`. Sans elle, `docker compose` refuse de démarrer (« APP_URL requis »). `SENTRY_DSN` est facultatif : vide, l'alerte d'erreurs est simplement inactive.
 3. **Conservez aussi `FILES_ENCRYPTION_KEY` hors du serveur** : sans elle, les fichiers déjà stockés (RCCM, preuves de paiement) sont illisibles.
 4. Démarrez le frontal HTTPS (une fois) :
    ```bash
    cd /opt/konzia && docker compose -f edge/compose.yml --env-file edge.env up -d
    ```
    Caddy obtient seul les certificats Let's Encrypt.
+
+## 4 bis. Variante : base de données Neon
+
+Au lieu du conteneur Postgres, la base peut être hébergée chez **Neon** (neon.tech). Neon gère la base et ses sauvegardes à instant donné. Le serveur n'exécute plus que l'API, le web, Redis et les sauvegardes.
+
+1. **[Vous]** Sur console.neon.tech, créez un projet par environnement (`konzia-production`, `konzia-staging`) :
+   - version **Postgres 16** : l'outil de sauvegarde est en version 16 et refuse une base plus récente ;
+   - région la plus proche des utilisateurs : Europe, par exemple Francfort.
+2. **[Vous]** Dans **Connect**, copiez la chaîne de connexion **directe**, c'est-à-dire en désactivant « Connection pooling » : son adresse ne contient pas `-pooler`. Retirez `&channel_binding=require` si Prisma la refuse.
+3. Dans `/opt/konzia/production.env`, choisissez l'**option B** du modèle :
+   - `COMPOSE_PROFILES=` vide ;
+   - `DATABASE_URL` : la chaîne de Neon ;
+   - `APP_DATABASE_URL` : la même adresse avec l'utilisateur `konzia_app` et le mot de passe `APP_DB_PASSWORD`.
+4. Déployez normalement. `deploy.sh` voit qu'il n'y a pas de conteneur Postgres. Les migrations créent le rôle `konzia_app`, puis lui donnent la connexion après avoir vérifié qu'il ne contourne pas la RLS.
+
+Les sauvegardes chiffrées vers R2 (§ 8) restent actives et visent la base Neon. Le mode « scale to zero » de l'offre gratuite endort la base après 5 minutes sans activité : la première requête après une pause prend environ une seconde de plus.
+
+Vérifié avant livraison, sur un Postgres 16 vierge dont le propriétaire n'est pas superutilisateur (comme sur Neon) :
+- migrations et activation de `konzia_app` réussies ;
+- les 335 tests de l'API passent ;
+- sauvegarde réussie et relue.
+
+Le correctif du script d'activation vient de cet essai : un rôle non superutilisateur ne peut pas écrire `NOBYPASSRLS` dans un `ALTER ROLE`.
 
 ## 5. GitHub [Vous]
 
@@ -96,6 +121,21 @@ cat /opt/konzia/production.previous          # tag précédent
 ```
 
 Les migrations de base ne reviennent jamais en arrière. Elles sont écrites pour rester compatibles avec la version précédente de l'application.
+
+### Mise à jour de décembre 2026 (refonte de l'interface)
+
+Rien à faire à la main : `deploy.sh` applique les migrations avant de redémarrer l'API. Six migrations s'ajoutent, toutes compatibles avec la version précédente :
+
+| Migration | Contenu |
+|---|---|
+| `warehouses_receipts` | Entrepôts et contrôles des articles reçus |
+| `handover_codes` | Code de remise à 4 chiffres, créé aussi pour les commandes existantes |
+| `organization_rates` | Tarifs publiés des commissionnaires |
+| `reviews_reports` | Avis clients et signalements |
+| `handover_attempt_cap` | Blocage du code de remise après 15 erreurs |
+| `perf_indexes` | Index des nouvelles listes et des rapports |
+
+Le service web reçoit deux variables du fichier `compose.yml` : `API_ORIGIN` (réseau interne, automatique) et `APP_URL` (votre fichier d'environnement).
 
 ## 7. Premier administrateur
 
@@ -131,6 +171,13 @@ Les migrations de base ne reviennent jamais en arrière. Elles sont écrites pou
 - **Journaux** : `docker compose -p konzia-production logs -f api` (aucune donnée personnelle n'y est écrite).
 - **Disque** : `df -h` et `docker system df` une fois par mois. Les journaux des conteneurs sont limités à 50 Mo chacun.
 
+## 9 bis. Contrôles après chaque mise en ligne
+
+1. `https://app.<domaine>/api/health` répond `200`.
+2. Console **Admin → Santé** : base et Redis opérationnels, e-mails en **SMTP**, fichiers sur **S3/R2**, lecture réelle des liens.
+3. `https://app.<domaine>/robots.txt` et `/sitemap.xml` citent le bon domaine.
+4. L'accueil et l'annuaire s'affichent, et un profil de commissionnaire montre ses tarifs et ses avis.
+
 ## Recette sur la pile de production
 
 Les parcours de bout en bout se rejouent contre n'importe quel environnement HTTPS (staging, par exemple), avec un serveur SMTP de test pour lire les e-mails :
@@ -157,9 +204,16 @@ Tout le parcours a été joué en local, avec Docker, sur des images identiques 
 - sauvegarde depuis le conteneur, puis restauration réussie dans une base vide sur un autre serveur ;
 - rétention à 30 jours, et refus d'une mauvaise clé.
 
+Vérifié en décembre 2026, avant la mise à jour de la refonte :
+
+- les 37 migrations s'appliquent sur une base **vide**, avec un propriétaire **sans superutilisateur** (comme Neon), et le schéma obtenu est identique à celui du code ;
+- les 373 tests de l'API passent sur cette base ;
+- revue de sécurité des ajouts (RLS des nouvelles tables, fonctions à privilèges, données publiques, exports) ; deux corrections faites (code de remise borné, signalements limités).
+
 **Pas encore éprouvé, faute d'accès :**
 
 - le VPS réel ;
+- une vraie base Neon (essai fait sur un Postgres équivalent) ;
 - les certificats Let's Encrypt (en local, Caddy a utilisé son autorité interne) ;
 - l'envoi réel par Brevo ;
 - les seaux R2 réels ;

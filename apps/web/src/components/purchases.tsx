@@ -3,17 +3,21 @@
 import {
   MARKETPLACES,
   MARKETPLACE_CODES,
+  ITEM_CONDITION_LABELS,
+  ITEM_CONDITIONS,
   PURCHASE_RULE_LABELS,
   PURCHASE_RULES,
   SUPPLIER_CURRENCIES,
   SUPPLIER_STATUS_LABELS,
+  type ItemCondition,
   type OrderDetail,
   type PurchasableItem,
   type PurchaseRule,
   type SupplierOrderInfo,
+  type WarehouseInfo,
 } from '@konzia/shared';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { StatusPill } from '@/components/status-pill';
 import { Button, Card, Field, Notice } from '@/components/ui';
 import { api, ApiError, apiUpload } from '@/lib/api';
@@ -185,7 +189,7 @@ export function OrderPurchases({ org, orderId }: { org: string; orderId: string 
     <Card>
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display text-lg font-bold">Achats chez les vendeurs</h2>
-        <Link href="/pro/achats" className="text-sm font-semibold text-copper underline">
+        <Link href="/pro/achats" className="text-sm font-semibold text-primary underline">
           Gérer les achats
         </Link>
       </div>
@@ -204,7 +208,7 @@ export function OrderPurchases({ org, orderId }: { org: string; orderId: string 
 }
 
 /** Nouvel achat : un panier chez un vendeur, pouvant couvrir plusieurs commandes. */
-function NewPurchaseForm({
+export function NewPurchaseForm({
   org,
   items,
   onDone,
@@ -363,7 +367,7 @@ function NewPurchaseForm({
   );
 }
 
-function ReceiveForm({
+export function ReceiveForm({
   org,
   so,
   onDone,
@@ -374,6 +378,22 @@ function ReceiveForm({
 }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [warehouses, setWarehouses] = useState<WarehouseInfo[]>();
+  const [warehouseId, setWarehouseId] = useState('');
+  const [conditions, setConditions] = useState<Record<string, ItemCondition>>({});
+
+  useEffect(() => {
+    api<WarehouseInfo[]>('/org/warehouses', { org }).then(
+      (list) => {
+        const active = list.filter((w) => w.isActive);
+        setWarehouses(active);
+        // Un seul entrepôt : choisi d'office ; plusieurs : le premier, modifiable.
+        if (active[0]) setWarehouseId(active[0].id);
+      },
+      () => setWarehouses([]),
+    );
+  }, [org]);
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -384,9 +404,17 @@ function ReceiveForm({
         await api<SupplierOrderInfo>(`/org/supplier-orders/${so.id}/receive`, {
           org,
           body: {
+            ...(warehouseId ? { warehouseId } : {}),
             items: so.items.map((i) => ({
               orderItemId: i.orderItemId,
               qtyReceived: Number(f.get(i.orderItemId) ?? 0),
+              ...(warehouseId
+                ? {
+                    condition: conditions[i.orderItemId] ?? 'ok',
+                    location: String(f.get(`loc-${i.orderItemId}`) ?? '').trim() || null,
+                    note: String(f.get(`note-${i.orderItemId}`) ?? '').trim() || null,
+                  }
+                : {}),
             })),
           },
         }),
@@ -398,120 +426,110 @@ function ReceiveForm({
     }
   }
   return (
-    <form onSubmit={submit} className="mt-2 flex flex-col gap-2 border-t border-line pt-2">
-      {so.items.map((i) => (
-        <label key={i.orderItemId} className="flex items-center gap-2 text-sm">
-          <span className="flex-1">
-            Reçu — {i.description} (sur {i.qtyPurchased})
+    <form onSubmit={submit} className="mt-2 flex flex-col gap-3 border-t border-line pt-3">
+      {warehouses && warehouses.length > 0 ? (
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          Entrepôt de réception
+          <select
+            value={warehouseId}
+            onChange={(e) => setWarehouseId(e.target.value)}
+            className="min-h-11 rounded-lg border border-line bg-surface px-3 font-normal"
+          >
+            {warehouses.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+                {w.city ? ` · ${w.city}` : ''}
+              </option>
+            ))}
+            <option value="">Sans contrôle pour l’instant</option>
+          </select>
+          <span className="font-normal text-muted">
+            Avec un entrepôt, les unités reçues sont enregistrées comme contrôlées, avec leur état.
           </span>
-          <input
-            type="number"
-            name={i.orderItemId}
-            min={0}
-            max={i.qtyPurchased}
-            defaultValue={i.qtyReceived || i.qtyPurchased}
-            className="w-16 rounded-lg border border-line px-2 py-1"
-          />
         </label>
-      ))}
+      ) : (
+        warehouses && (
+          <p className="text-sm text-muted">
+            Pour contrôler l’état des articles à la réception,{' '}
+            <Link
+              href="/pro/entrepot?onglet=entrepots"
+              className="font-semibold text-primary-strong underline"
+            >
+              créez un entrepôt
+            </Link>
+            .
+          </p>
+        )
+      )}
+      {so.items.map((i) => {
+        const cond = conditions[i.orderItemId] ?? 'ok';
+        return (
+          <fieldset
+            key={i.orderItemId}
+            className="flex flex-col gap-2 rounded-lg border border-line p-3 text-sm"
+          >
+            <legend className="px-1 font-semibold">{i.description}</legend>
+            <label className="flex items-center gap-2">
+              <span className="flex-1">Reçu (sur {i.qtyPurchased})</span>
+              <input
+                type="number"
+                name={i.orderItemId}
+                min={0}
+                max={i.qtyPurchased}
+                defaultValue={i.qtyReceived || i.qtyPurchased}
+                className="w-20 rounded-lg border border-line px-2 py-1"
+              />
+            </label>
+            {warehouseId && (
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-muted">État</span>
+                  <select
+                    value={cond}
+                    onChange={(e) =>
+                      setConditions((c) => ({
+                        ...c,
+                        [i.orderItemId]: e.target.value as ItemCondition,
+                      }))
+                    }
+                    className="min-h-10 rounded-lg border border-line bg-surface px-2"
+                  >
+                    {ITEM_CONDITIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {ITEM_CONDITION_LABELS[c]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-muted">Emplacement</span>
+                  <input
+                    name={`loc-${i.orderItemId}`}
+                    placeholder="A-03"
+                    maxLength={60}
+                    className="min-h-10 rounded-lg border border-line px-2"
+                  />
+                </label>
+                {cond !== 'ok' && (
+                  <label className="col-span-2 flex flex-col gap-1">
+                    <span className="text-muted">Problème constaté (obligatoire)</span>
+                    <input
+                      name={`note-${i.orderItemId}`}
+                      required
+                      maxLength={500}
+                      className="min-h-10 rounded-lg border border-line px-2"
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+          </fieldset>
+        );
+      })}
       {error && <Notice tone="error">{error}</Notice>}
       <Button type="submit" busy={busy}>
         Enregistrer la réception
       </Button>
     </form>
-  );
-}
-
-/** Écran « Achats » : panier à composer, puis suivi et réception des achats. */
-export function PurchasesBoard({ org }: { org: string }) {
-  const [items, setItems] = useState<PurchasableItem[]>();
-  const [list, setList] = useState<SupplierOrderInfo[]>();
-  const [error, setError] = useState<string>();
-  const [open, setOpen] = useState<string>();
-
-  const load = useCallback(() => {
-    Promise.all([
-      api<PurchasableItem[]>('/org/purchasable-items', { org }),
-      api<SupplierOrderInfo[]>('/org/supplier-orders', { org }),
-    ]).then(
-      ([i, l]) => {
-        setItems(i);
-        setList(l);
-      },
-      (err: unknown) => setError(err instanceof ApiError ? err.message : 'Chargement impossible.'),
-    );
-  }, [org]);
-  useEffect(load, [load]);
-
-  async function shipped(so: SupplierOrderInfo) {
-    try {
-      const updated = await api<SupplierOrderInfo>(`/org/supplier-orders/${so.id}`, {
-        org,
-        method: 'PATCH',
-        body: { status: 'shipped_by_seller' },
-      });
-      setList((l) => l?.map((x) => (x.id === so.id ? updated : x)));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Action impossible.');
-    }
-  }
-
-  if (error) return <Notice tone="error">{error}</Notice>;
-  if (!items || !list) return <p className="text-sm text-muted">Chargement…</p>;
-  return (
-    <>
-      <Card>
-        <h2 className="font-display text-lg font-bold">Nouvel achat chez un vendeur</h2>
-        <p className="text-sm text-muted">
-          Un panier peut regrouper des articles de plusieurs commandes. Le montant payé reste
-          interne.
-        </p>
-        <NewPurchaseForm org={org} items={items} onDone={load} />
-      </Card>
-      <Card>
-        <h2 className="font-display text-lg font-bold">Achats enregistrés</h2>
-        {list.length === 0 ? (
-          <p className="text-sm text-muted">Aucun achat pour l’instant.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {list.map((so) => (
-              <SupplierOrderLine
-                key={so.id}
-                so={so}
-                actions={
-                  so.status === 'received' ? null : (
-                    <div className="flex flex-col gap-2">
-                      <div className="flex flex-wrap gap-2">
-                        {so.status === 'placed' && (
-                          <Button variant="ghost" onClick={() => void shipped(so)}>
-                            Expédié par le vendeur
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          onClick={() => setOpen(open === so.id ? undefined : so.id)}
-                        >
-                          Réception à l’entrepôt
-                        </Button>
-                      </div>
-                      {open === so.id && (
-                        <ReceiveForm
-                          org={org}
-                          so={so}
-                          onDone={(s) => {
-                            setOpen(undefined);
-                            setList((l) => l?.map((x) => (x.id === s.id ? s : x)));
-                          }}
-                        />
-                      )}
-                    </div>
-                  )
-                }
-              />
-            ))}
-          </ul>
-        )}
-      </Card>
-    </>
   );
 }

@@ -1,40 +1,231 @@
 @import 'tailwindcss';
 
-/* Jetons Konzia (repris des maquettes). Le mode sombre redéfinit les mêmes jetons. */
+/*
+ * Système KONZIA — direction « Global Commerce Interface » (voir DESIGN_SYSTEM.md, D10).
+ * Bleu pour agir, encre pour lire, cuivre pour la marque. Chaque teinte de texte passe le
+ * contraste WCAG AA ; les teintes vives d'état servent aux fonds et aux icônes.
+ * Le mode sombre redéfinit exactement les mêmes jetons.
+ */
 @theme {
-  --color-copper: #b05a2a;
-  --color-copper-soft: #f6e7dd;
-  --color-ink: #16212b;
-  --color-muted: #5b6b78;
-  --color-line: #dbe1e5;
+  /* Action principale */
+  --color-primary: #2457f5;
+  --color-primary-strong: #1742c5;
+  --color-primary-soft: #eef2fe;
+  --color-on-primary: #ffffff;
+  /* Marque (point du logo, « Business », « bientôt ») : jamais en texte clair */
+  --color-accent: #b87345;
+  --color-accent-text: #7e4a26;
+  --color-accent-soft: #f6ede6;
+  /* Texte et surfaces */
+  --color-ink: #172033;
+  --color-ink-2: #3d4659;
+  --color-muted: #697386;
+  --color-line: #e5e9f2;
+  --color-line-strong: #d5dbe8;
   --color-surface: #ffffff;
-  --color-canvas: #eef1f3;
-  --color-ok: #1f7a4d;
-  --color-ok-soft: #e0f1e8;
-  --color-danger: #b3261e;
-  --color-danger-soft: #f9e0de;
-  --font-sans: 'Inter Variable', system-ui, sans-serif;
-  --font-display: 'Archivo', system-ui, sans-serif;
+  --color-sunken: #f1f4fa;
+  --color-canvas: #f7f8fc;
+  --color-admin: #121a2b;
+  /* États : la teinte nommée est celle du texte (contraste AA), « -soft » le fond */
+  --color-ok: #11694a;
+  --color-ok-soft: #e6f4ee;
+  --color-warn: #8a5300;
+  --color-warn-soft: #fff3df;
+  --color-danger: #a12a2a;
+  --color-danger-soft: #fde7e7;
+  --color-info: #1742c5;
+  --color-info-soft: #eef2fe;
+
+  /* Une seule famille (variable) : titres en 750–800, texte en 400–600. */
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --font-display: 'Archivo Variable', system-ui, sans-serif;
+
+  /* Mouvement : courbes de sortie franches, durées courtes (interface métier). */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out-quad: cubic-bezier(0.45, 0, 0.55, 1);
+  --animate-enter: kz-enter 220ms var(--ease-out-quint) backwards;
+  --animate-page: kz-page 200ms var(--ease-out-quint) backwards;
+  --animate-drawer: kz-drawer 240ms var(--ease-out-quint) backwards;
+  --animate-shimmer: kz-shimmer 1.4s var(--ease-in-out-quad) infinite;
+  --animate-spin-fast: spin 0.7s linear infinite;
+
+  @keyframes kz-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes kz-page {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @keyframes kz-drawer {
+    from {
+      transform: translateX(24px);
+      opacity: 0;
+    }
+  }
+  @keyframes kz-shimmer {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-copper: #de8a57;
-    --color-copper-soft: #3a271c;
-    --color-ink: #e7edf1;
-    --color-muted: #9aabb8;
-    --color-line: #2a3741;
-    --color-surface: #172027;
-    --color-canvas: #0f1519;
-    --color-ok: #5ec48f;
-    --color-ok-soft: #173326;
-    --color-danger: #f08a82;
-    --color-danger-soft: #3d1c1a;
+    --color-primary: #7ea0ff;
+    --color-primary-strong: #9db7ff;
+    --color-primary-soft: #1a2747;
+    --color-on-primary: #0b1220;
+    --color-accent: #e0a47a;
+    --color-accent-text: #e0a47a;
+    --color-accent-soft: #33241a;
+    --color-ink: #e6ebf5;
+    --color-ink-2: #c3cbdb;
+    --color-muted: #9aa6bd;
+    --color-line: #26324a;
+    --color-line-strong: #34415c;
+    --color-surface: #161f33;
+    --color-sunken: #121a2b;
+    --color-canvas: #0f1626;
+    --color-admin: #0b1120;
+    --color-ok: #5ed3a1;
+    --color-ok-soft: #12302a;
+    --color-warn: #f0b95a;
+    --color-warn-soft: #33270f;
+    --color-danger: #f38b8b;
+    --color-danger-soft: #3a1a1e;
+    --color-info: #9db7ff;
+    --color-info-soft: #1a2747;
     color-scheme: dark;
   }
 }
 
-body {
-  background: var(--color-canvas);
-  color: var(--color-ink);
+@layer base {
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-feature-settings: 'ss01' off;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Transition de page : chaque page monte un nouveau <main> ; la navigation latérale ne bouge pas. */
+  main {
+    animation: var(--animate-page);
+  }
+
+  /* Titres : la même famille, plus dense et plus serrée. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  h1 {
+    letter-spacing: -0.015em;
+  }
+
+  /* Montants et références : chiffres alignés. */
+  table,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * Contrôles natifs (27 listes, 5 zones de texte, saisies) : un seul rendu, quelle que soit
+   * la page. Les classes utilitaires posées sur chaque champ restent prioritaires.
+   */
+  input:where(:not([type='checkbox'], [type='radio'], [type='file'], [type='range'])),
+  select,
+  textarea {
+    background-color: var(--color-surface);
+    border-color: var(--color-line-strong);
+    border-radius: 0.5rem;
+    transition:
+      border-color 150ms var(--ease-out-quint),
+      box-shadow 150ms var(--ease-out-quint);
+  }
+  input:where(:not([type='checkbox'], [type='radio'], [type='file'], [type='range'])):hover,
+  select:hover,
+  textarea:hover {
+    border-color: var(--color-muted);
+  }
+  input:where(:not([type='checkbox'], [type='radio'], [type='file'], [type='range'])):focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 28%, transparent);
+  }
+  textarea {
+    padding-block: 0.625rem;
+    line-height: 1.5;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: color-mix(in oklab, var(--color-muted) 80%, transparent);
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--color-primary);
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  /* Sélecteur de fichier : bouton cohérent avec les boutons secondaires. */
+  input[type='file'] {
+    font-size: 0.875rem;
+    color: var(--color-muted);
+  }
+  input[type='file']::file-selector-button {
+    margin-inline-end: 0.75rem;
+    min-height: 2.5rem;
+    padding-inline: 0.875rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.5rem;
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 150ms var(--ease-out-quint);
+  }
+  input[type='file']::file-selector-button:hover {
+    border-color: var(--color-muted);
+  }
+
+  /* Tableaux : en-têtes discrets, lignes séparées par un filet. */
+  th {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  :focus-visible {
+    outline-color: var(--color-primary);
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-primary) 25%, transparent);
+  }
+}
+
+/* Mouvement réduit : les changements restent, les déplacements disparaissent. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

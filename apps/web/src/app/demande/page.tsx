@@ -1,6 +1,6 @@
 'use client';
 
-import { ClientHeader } from '@/components/notifications';
+import { ClientShell } from '@/components/client-shell';
 import {
   MARKETPLACES,
   RequestItemSchema,
@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { RequestItems } from '@/components/request-items';
-import { Button, Card, Field, Notice } from '@/components/ui';
+import { Button, Card, Field, Notice, Loading, PageLoading } from '@/components/ui';
 import { api, ApiError, apiUpload, fieldErrors } from '@/lib/api';
 import { fmtAmount, fmtDate } from '@/lib/format';
 
@@ -29,7 +29,9 @@ export default function NewRequestPage() {
       setDraft(await api<RequestDetail | null>('/requests/draft'));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401)
-        router.replace('/connexion?suite=/demande');
+        router.replace(
+          `/connexion?suite=${encodeURIComponent(`/demande${window.location.search}`)}`,
+        );
     }
   }, [router]);
 
@@ -37,17 +39,13 @@ export default function NewRequestPage() {
     void load();
   }, [load]);
 
-  if (draft === undefined)
-    return <main className="mx-auto max-w-md px-4 py-10 text-muted">Chargement…</main>;
+  if (draft === undefined) return <PageLoading width="max-w-2xl" />;
 
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-10">
-      <div className="flex items-center justify-between">
-        <ClientHeader />
-        <Link href="/demandes" className="text-sm font-semibold text-copper underline">
-          Mes demandes
-        </Link>
-      </div>
+    <ClientShell width="max-w-2xl">
+      <Link href="/demandes" className="text-sm font-semibold text-primary underline">
+        ← Mes demandes
+      </Link>
       <h1 className="font-display text-2xl font-bold">Ma demande de devis</h1>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       <AddItem
@@ -86,7 +84,7 @@ export default function NewRequestPage() {
           <SendForm draft={draft} onSent={(id) => router.push(`/demandes/${id}`)} />
         </>
       )}
-    </main>
+    </ClientShell>
   );
 }
 
@@ -96,6 +94,12 @@ function AddItem({ onAdded }: { onAdded: (d: RequestDetail) => void }) {
   const [manual, setManual] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+
+  // Lien venu de la recherche (/recherche → /demande?lien=…) : prérempli, le client le lit lui-même.
+  useEffect(() => {
+    const lien = new URLSearchParams(window.location.search).get('lien');
+    if (lien) setUrl(lien.slice(0, 2048));
+  }, []);
 
   async function read(e: FormEvent) {
     e.preventDefault();
@@ -143,7 +147,7 @@ function AddItem({ onAdded }: { onAdded: (d: RequestDetail) => void }) {
       {!lookup && !manual && (
         <button
           type="button"
-          className="text-left text-sm font-semibold text-copper underline"
+          className="text-left text-sm font-semibold text-primary underline"
           onClick={() => setManual(true)}
         >
           Pas de lien ? Décrire l’article à la main
@@ -262,7 +266,7 @@ function ItemDetails({
         <>
           {lookup && <Notice>{lookup.message}</Notice>}
           <Field id="title" label="Nom de l’article" error={errors.title} />
-          <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-line px-4 text-sm font-semibold focus-within:ring-2 focus-within:ring-copper">
+          <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-line px-4 text-sm font-semibold focus-within:ring-2 focus-within:ring-primary">
             {screenshot
               ? `Capture : ${screenshot.name} (changer)`
               : 'Joindre une capture d’écran (facultatif)'}
@@ -345,18 +349,18 @@ function SendForm({ draft, onSent }: { draft: RequestDetail; onSent: (id: string
     <Card>
       <h2 className="font-display text-lg font-bold">À qui envoyer la demande ?</h2>
       <form onSubmit={send} className="flex flex-col gap-3">
-        {!commissioners && <p className="text-muted">Chargement…</p>}
+        {!commissioners && <Loading />}
         {commissioners?.length === 0 && (
           <Notice>Aucun commissionnaire vérifié pour l’instant.</Notice>
         )}
         {commissioners?.map((c) => (
           <label
             key={c.slug}
-            className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 has-[:checked]:border-copper has-[:checked]:bg-copper-soft"
+            className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 has-[:checked]:border-primary has-[:checked]:bg-primary-soft"
           >
             <input
               type="checkbox"
-              className="mt-1 size-5 accent-copper"
+              className="mt-1 size-5 accent-primary"
               checked={chosen.has(c.slug)}
               disabled={!chosen.has(c.slug) && chosen.size >= 5}
               onChange={() =>
@@ -402,7 +406,7 @@ function SendForm({ draft, onSent }: { draft: RequestDetail; onSent: (id: string
               </option>
             ))}
           </select>
-          <Link href="/compte/profil" className="text-sm text-copper underline">
+          <Link href="/compte/profil" className="text-sm text-primary underline">
             Gérer mes adresses
           </Link>
         </div>

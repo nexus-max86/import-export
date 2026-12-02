@@ -14,7 +14,12 @@ import {
   type ReceiveInput,
   type SupplierOrderInfo,
   type SupplierOrderInput,
+  ORG_PURCHASE_TAB_STATUSES,
+  ORG_PURCHASE_TABS,
+  type OrgPurchasePage,
+  type OrgPurchasePageQuery,
 } from '@konzia/shared';
+import { WarehouseService } from '../warehouse/warehouse.service';
 import { AuditService } from '../audit/audit.service';
 import { FilesService } from '../files/files.service';
 import { purchaseBlockReason } from '../orders/orders.service';
@@ -95,6 +100,7 @@ export class SupplierOrdersService {
     private readonly files: FilesService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly warehouse: WarehouseService,
   ) {}
 
   async create(
@@ -293,6 +299,10 @@ export class SupplierOrdersService {
     input: ReceiveInput,
   ): Promise<SupplierOrderInfo> {
     const arrived = new Set<string>();
+    for (const r of input.items)
+      if (input.warehouseId && r.condition && r.condition !== 'ok' && !r.note?.trim())
+        throw new BadRequestException('Décrivez le problème constaté (endommagé ou incomplet).');
+    const controls: Parameters<WarehouseService['recordControls']>[5] = [];
     const info = await this.db.run(userId, async (tx) => {
       const so = await this.find(tx, org, id);
       if (so.status === 'cancelled' || so.status === 'refunded')
@@ -323,7 +333,18 @@ export class SupplierOrdersService {
         });
         line.qtyReceived = r.qtyReceived;
         if (delta > 0) arrived.add(r.orderItemId);
+        // Contrôle à la réception (R-3) : les unités nouvellement reçues, dans l'entrepôt choisi.
+        if (delta > 0 && input.warehouseId)
+          controls.push({
+            orderItemId: r.orderItemId,
+            quantity: delta,
+            condition: r.condition ?? 'ok',
+            location: r.location ?? null,
+            note: r.note ?? null,
+          });
       }
+      if (input.warehouseId && controls.length > 0)
+        await this.warehouse.recordControls(tx, userId, org, input.warehouseId, id, controls);
       const all = [...byItem.values()];
       const status = all.every((l) => l.qtyReceived === l.qtyPurchased)
         ? 'received'
@@ -366,6 +387,57 @@ export class SupplierOrdersService {
         })
       ).map(toInfo),
     );
+  }
+
+  /** Liste paginée côté serveur : onglets par statut, recherche, tri par date ou montant. */
+  page(userId: string, org: OrgContext, q: OrgPurchasePageQuery): Promise<OrgPurchasePage> {
+    return this.db.run(userId, async (tx) => {
+      const base: Prisma.SupplierOrderWhereInput = { organizationId: org.organizationId };
+      if (q.q) {
+        const c = { contains: q.q, mode: 'insensitive' as const };
+        base.OR = [
+          { storeName: c },
+          { externalRef: c },
+          { sellerTrackingNumber: c },
+          { items: { some: { orderItem: { description: c } } } },
+          { items: { some: { orderItem: { order: { number: c } } } } },
+        ];
+      }
+      const grouped = await tx.supplierOrder.groupBy({
+        by: ['status'],
+        where: base,
+        _count: { _all: true },
+      });
+      const by = new Map(grouped.map((g) => [g.status as string, g._count._all]));
+      const counts = Object.fromEntries(
+        ORG_PURCHASE_TABS.map((t) => [
+          t,
+          t === 'all'
+            ? grouped.reduce((n, g) => n + g._count._all, 0)
+            : ORG_PURCHASE_TAB_STATUSES[t].reduce((n, st) => n + (by.get(st) ?? 0), 0),
+        ]),
+      ) as OrgPurchasePage['counts'];
+      const rows = await tx.supplierOrder.findMany({
+        where:
+          q.tab === 'all'
+            ? base
+            : { AND: [base, { status: { in: ORG_PURCHASE_TAB_STATUSES[q.tab] } }] },
+        select: SUPPLIER_SELECT,
+        orderBy: [
+          q.sort === 'amount' ? { amount: q.dir } : { purchasedAt: q.dir },
+          { createdAt: 'desc' },
+        ],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+      });
+      return {
+        items: rows.map(toInfo),
+        total: counts[q.tab],
+        page: q.page,
+        pageSize: q.pageSize,
+        counts,
+      };
+    });
   }
 
   get(userId: string, org: OrgContext, id: string): Promise<SupplierOrderInfo> {

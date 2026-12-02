@@ -3,7 +3,7 @@
 import type { CityInfo } from '@konzia/shared';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Button, Card, Field, Logo, Notice } from '@/components/ui';
+import { Button, Card, Field, Logo, Notice, Loading } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 
 export default function AdminCitiesPage() {
@@ -81,14 +81,14 @@ export default function AdminCitiesPage() {
         zones et ses commissionnaires sont prêts.
       </p>
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
-      {!cities && <p className="text-muted">Chargement…</p>}
+      {!cities && <Loading />}
       {cities?.map((city) => (
         <Card key={city.id}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-lg font-bold">
               {city.name}{' '}
               <span
-                className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold ${city.isActive ? 'bg-ok-soft text-ok' : 'bg-copper-soft text-ink'}`}
+                className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold ${city.isActive ? 'bg-ok-soft text-ok' : 'bg-primary-soft text-ink'}`}
               >
                 {city.isActive ? 'Ouverte' : 'Fermée'}
               </span>

@@ -1,11 +1,13 @@
 'use client';
 
-import { ClientHeader } from '@/components/notifications';
+import { ClientShell } from '@/components/client-shell';
 import type { OrderDetail } from '@konzia/shared';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CustomerOrderActions } from '@/components/order-actions';
+import { CustomerHandoverCode } from '@/components/handover';
+import { CustomerReviewCard } from '@/components/reviews';
 import { OrderView } from '@/components/order-view';
 import { CustomerPayments } from '@/components/payments';
 import { CustomerTracking } from '@/components/tracking';
@@ -27,15 +29,16 @@ export default function OrderPage() {
     });
   }, [id, router]);
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-10">
-      <ClientHeader />
-      <Link href="/commandes" className="text-sm font-semibold text-copper underline">
+    <ClientShell width="max-w-3xl">
+      <Link href="/commandes" className="text-sm font-semibold text-primary underline">
         ← Mes commandes
       </Link>
       {error && <Notice tone="error">{error}</Notice>}
       {order && (
         <>
           <OrderView order={order} />
+          <CustomerHandoverCode order={order} />
+          <CustomerReviewCard order={order} onChange={setOrder} />
           <CustomerTracking key={order.status} orderId={order.id} />
           <CustomerWhatsAppButton order={order} />
           <OpenDisputeCard orderId={order.id} />
@@ -46,6 +49,6 @@ export default function OrderPage() {
           <CustomerOrderActions order={order} onChange={setOrder} />
         </>
       )}
-    </main>
+    </ClientShell>
   );
 }

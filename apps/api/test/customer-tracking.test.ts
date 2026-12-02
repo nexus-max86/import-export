@@ -148,6 +148,14 @@ describe('Suivi client et exports', () => {
     expect(parcel.currentLabel).toBe('Reçu à l’entrepôt d’origine');
     const raw = JSON.stringify(res.body);
     expect(raw).not.toMatch(/Patrick|Chaussures|secrète|Carton|Contrôlé/);
+    // « Mes colis » : la même vue, toutes commandes confondues, avec le lien vers la commande.
+    const mine = await ruth.agent.get('/api/parcels/mine').expect(200);
+    expect(mine.body).toHaveLength(1);
+    expect(mine.body[0].items[0]).toMatchObject({ orderId: ruthOrder.id, quantity: 2 });
+    expect(JSON.stringify(mine.body)).not.toMatch(/Patrick|Chaussures|secrète|Carton/);
+    const intrus = await actor(t, 'Curieux');
+    expect((await intrus.agent.get('/api/parcels/mine').expect(200)).body).toEqual([]);
+    await t.agent().get('/api/parcels/mine').expect(401);
   });
 
   it('un autre utilisateur, ou une requête sans utilisateur, ne voit rien', async () => {
@@ -241,7 +249,20 @@ describe('Suivi client et exports', () => {
       expect(res.text).toContain(`"'=HYPERLINK(""http://evil"")"`);
     });
 
+    it('paiements (EF-108) : chaque mouvement, statut et devise ; journalisé', async () => {
+      const res = await asK(kaseba.agent.get('/api/org/exports/payments.csv')).expect(200);
+      expect(res.headers['content-disposition']).toMatch(/konzia-paiements-/);
+      const lines = res.text.replace('\uFEFF', '').trim().split('\r\n');
+      expect(lines[0]).toBe(
+        'Date;Commande;Client;Type;Moyen;Opérateur;Montant;Devise;Montant (devise commande);Devise commande;Taux;Statut;Référence;Confirmé le',
+      );
+      expect(lines.length).toBeGreaterThan(1);
+      expect(lines.slice(1).every((l) => /^\d{4}-\d{2}-\d{2};KZ-/.test(l))).toBe(true);
+      expect(await t.prisma.auditLog.count({ where: { action: 'export.payments_csv' } })).toBe(1);
+    });
+
     it('réservés au propriétaire et à la comptabilité', async () => {
+      await asK(vendeuse.agent.get('/api/org/exports/payments.csv')).expect(403);
       await asK(vendeuse.agent.get('/api/org/exports/orders.csv')).expect(403);
       await asK(vendeuse.agent.get('/api/org/exports/parcels.csv')).expect(403);
     });

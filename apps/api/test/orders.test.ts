@@ -51,16 +51,59 @@ describe('Cycle de vie des commandes', () => {
       'in_transit',
       'at_distribution_point',
       'ready_for_handover',
-      'completed',
     ]) {
       await move(s).expect(201);
     }
+    // Décision D-1 : solde impayé (aucun paiement enregistré) → un motif est exigé pour terminer.
+    const refused = await move('completed').expect(400);
+    expect(refused.body.message).toMatch(/solde à payer/);
+    await kaseba.agent
+      .post(`/api/org/orders/${orderId}/status`, {
+        status: 'completed',
+        note: 'Client de confiance, paiera à la remise',
+      })
+      .set(...asOrg(orgK))
+      .expect(201);
+    // Le client peut encore déclarer son paiement sur la commande terminée.
+    await ruth.agent
+      .post(`/api/orders/${orderId}/payments`, {
+        method: 'cash',
+        amount: 1000,
+        currency: 'USD',
+        idempotencyKey: '00000000-0000-4000-8000-0000000000d1',
+      })
+      .expect(201);
     const o = await ruth.agent.get(`/api/orders/${orderId}`).expect(200);
     expect(o.body.status).toBe('completed');
     expect(o.body.events.map((e: { toStatus: string }) => e.toStatus).slice(-2)).toEqual([
       'ready_for_handover',
       'completed',
     ]);
+  });
+
+  it('tableau paginé : onglets, recherche, tri, prochaine action (R-9)', async () => {
+    const page = (qs: string) => kaseba.agent.get(`/api/org/orders/page?${qs}`).set(...asOrg(orgK));
+    const all = await page('pageSize=25').expect(200);
+    const row = all.body.items.find((r: { id: string }) => r.id === orderId);
+    expect(row).toMatchObject({ nextAction: 'await_payment', itemCount: expect.any(Number) });
+    expect(all.body.counts.awaiting_payment).toBeGreaterThanOrEqual(1);
+    expect(all.body.total).toBe(all.body.counts.all);
+
+    const number = row.number as string;
+    const found = await page(`q=${encodeURIComponent(number)}`).expect(200);
+    expect(found.body.items.map((r: { id: string }) => r.id)).toEqual([orderId]);
+    await page('q=aucun-resultat-xyz')
+      .expect(200)
+      .expect((r) => expect(r.body.items).toEqual([]));
+
+    await setStatus('paid');
+    const toBuy = await page('tab=to_purchase&sort=amount&dir=asc').expect(200);
+    expect(toBuy.body.items.find((r: { id: string }) => r.id === orderId)?.nextAction).toBe(
+      'purchase',
+    );
+
+    await page('pageSize=7').expect(400);
+    await page('tab=inconnu').expect(400);
   });
 
   it('refuse un saut d’étape, même en SQL direct', async () => {
@@ -225,6 +268,12 @@ describe('Cycle de vie des commandes', () => {
       .get(`/api/org/orders/${managedOrder}`)
       .set(...asOrg(orgK))
       .expect(200);
+    // Client géré : pas de compte, donc pas de code de remise (D-2).
+    expect(detail.body.handover).toBeNull();
+    await kaseba.agent
+      .post(`/api/org/orders/${managedOrder}/handover`, { code: '1234' })
+      .set(...asOrg(orgK))
+      .expect(400);
     expect(detail.body).toMatchObject({
       customerHasAccount: false,
       finalAmount: 7500,

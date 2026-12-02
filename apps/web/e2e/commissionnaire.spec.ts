@@ -33,6 +33,13 @@ test('un commissionnaire ajoute un client géré, qui réclame ensuite sa fiche'
   await expect(pro.getByText('carte-electeur.pdf')).toBeVisible();
   await pro.getByRole('button', { name: 'Envoyer mon dossier' }).click();
   await expect(pro.getByText('Dossier en cours d’examen par l’équipe Konzia.')).toBeVisible();
+  // Tarifs publiés (R-10) : prix indicatif au kilo par mode de transport.
+  await pro.getByRole('checkbox', { name: 'Publier un tarif avion' }).check();
+  await pro.getByLabel('Prix au kilo, Avion').fill('12,50');
+  await pro.getByLabel('Délai min. (jours)').fill('10');
+  await pro.getByLabel('Délai max. (jours)').fill('21');
+  await pro.getByRole('button', { name: 'Enregistrer les tarifs' }).click();
+  await expect(pro.getByText('Tarifs publiés sur votre profil.')).toBeVisible();
   await pro.getByRole('link', { name: 'Clients' }).click();
   await expect(pro.getByRole('heading', { name: 'Clients' })).toBeVisible();
   await pro.getByRole('button', { name: 'Ajouter un client' }).click();

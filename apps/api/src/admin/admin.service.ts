@@ -1,7 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@konzia/db';
+import type Redis from 'ioredis';
 import type {
   AdminAuditRow,
+  AdminHealth,
   AdminListQuery,
   AdminOrderRow,
   AdminOrganizationDetail,
@@ -10,11 +12,15 @@ import type {
   AdminPage,
   AdminParcelRow,
   AdminPaymentRow,
+  AdminReportRow,
   AdminUserRow,
 } from '@konzia/shared';
 import { AuditService } from '../audit/audit.service';
 import { FilesService } from '../files/files.service';
+import { ENV } from '../config/config.module';
+import type { Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
+import { REDIS } from '../redis/redis.module';
 
 const ORG_STATUSES = ['pending', 'approved', 'rejected', 'suspended'] as const;
 
@@ -29,6 +35,8 @@ export class AdminService {
     private readonly system: PrismaService,
     private readonly audit: AuditService,
     private readonly files: FilesService,
+    @Inject(ENV) private readonly env: Env,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
   private trace(
@@ -68,6 +76,37 @@ export class AdminService {
         db.parcel.count({ where: { status: { in: ['open', 'closed'] } } }),
         this.openDisputes(),
       ]);
+    const weekly = await db.$queryRaw<
+      { week: Date; signups: bigint; requests: bigint; orders: bigint }[]
+    >`
+      WITH weeks AS (
+        SELECT generate_series(date_trunc('week', now()) - interval '7 weeks',
+                               date_trunc('week', now()), interval '1 week') AS week)
+      SELECT w.week,
+        (SELECT count(*) FROM users u WHERE u.created_at >= w.week AND u.created_at < w.week + interval '1 week') AS signups,
+        (SELECT count(*) FROM quote_requests r WHERE r.sent_at >= w.week AND r.sent_at < w.week + interval '1 week') AS requests,
+        (SELECT count(*) FROM orders o WHERE o.created_at >= w.week AND o.created_at < w.week + interval '1 week') AS orders
+      FROM weeks w ORDER BY w.week`;
+    const [openReports, nextReport] = await Promise.all([
+      db.report.count({ where: { status: 'open' } }),
+      db.report.findFirst({
+        where: { status: 'open' },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      }),
+    ]);
+    const [nextVerification, nextDispute] = await Promise.all([
+      db.organizationVerification.findFirst({
+        where: { status: 'submitted' },
+        orderBy: { updatedAt: 'asc' },
+        select: { organizationId: true, updatedAt: true },
+      }),
+      db.dispute.findFirst({
+        where: { status: { in: ['awaiting_commissioner', 'under_review'] } },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      }),
+    ]);
     await this.trace(adminId, 'overview', {});
     const organizations = Object.fromEntries(
       ORG_STATUSES.map((s) => [s, 0]),
@@ -82,6 +121,81 @@ export class AdminService {
       paymentsToVerify: toVerify,
       parcelsInProgress: parcels,
       disputesOpen: disputes,
+      weekly: weekly.map((w) => ({
+        weekStart: w.week.toISOString(),
+        signups: Number(w.signups),
+        requests: Number(w.requests),
+        orders: Number(w.orders),
+      })),
+      queue: {
+        nextVerificationOrgId: nextVerification?.organizationId ?? null,
+        oldestVerificationHours: nextVerification
+          ? Math.floor((Date.now() - nextVerification.updatedAt.getTime()) / 3_600_000)
+          : null,
+        nextDisputeId: nextDispute?.id ?? null,
+        openReports,
+        nextReportId: nextReport?.id ?? null,
+      },
+    };
+  }
+
+  /** Santé de la plateforme : sondes et configuration en vigueur, sans aucun secret. */
+  async health(adminId: string): Promise<AdminHealth> {
+    const db = this.system;
+    const probe = async (fn: () => Promise<unknown>): Promise<'ok' | 'down'> => {
+      try {
+        await fn();
+        return 'ok';
+      } catch {
+        return 'down';
+      }
+    };
+    const [database, redis] = await Promise.all([
+      probe(() => db.$queryRaw`SELECT 1`),
+      probe(async () => {
+        if (this.redis.status === 'wait') await this.redis.connect();
+        if ((await this.redis.ping()) !== 'PONG') throw new Error('redis');
+      }),
+    ]);
+    const day = new Date(Date.now() - 86_400_000);
+    const week = new Date(Date.now() - 7 * 86_400_000);
+    const [queued, oldest, sent24h, failed24h, errors] = await Promise.all([
+      db.outboundMessage.count({ where: { status: 'queued' } }),
+      db.outboundMessage.findFirst({
+        where: { status: 'queued' },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true },
+      }),
+      db.outboundMessage.count({ where: { status: 'sent', sentAt: { gte: day } } }),
+      db.outboundMessage.count({ where: { status: 'failed', updatedAt: { gte: day } } }),
+      db.outboundMessage.groupBy({
+        by: ['lastError'],
+        where: { status: 'failed', updatedAt: { gte: week }, lastError: { not: null } },
+        _count: { _all: true },
+        orderBy: { _count: { lastError: 'desc' } },
+        take: 5,
+      }),
+    ]);
+    await this.trace(adminId, 'health', {});
+    return {
+      checkedAt: new Date().toISOString(),
+      environment: this.env.NODE_ENV,
+      database,
+      redis,
+      emails: {
+        transport: this.env.EMAIL_TRANSPORT,
+        queued,
+        oldestQueuedMinutes: oldest
+          ? Math.floor((Date.now() - oldest.createdAt.getTime()) / 60_000)
+          : null,
+        sent24h,
+        failed24h,
+        lastErrors: errors.map((e) => ({ code: e.lastError ?? '', count: e._count._all })),
+      },
+      whatsapp: this.env.WHATSAPP_TRANSPORT,
+      fileStorage: this.env.FILE_STORAGE,
+      errorReporting: Boolean(this.env.SENTRY_DSN),
+      productFetcher: this.env.PRODUCT_FETCHER,
     };
   }
 
@@ -384,10 +498,75 @@ export class AdminService {
     );
   }
 
+  /** Signalements (R-11), les plus anciens d'abord parmi ceux à traiter. */
+  async reports(adminId: string, q: AdminListQuery): Promise<AdminPage<AdminReportRow>> {
+    const where: Prisma.ReportWhereInput = {
+      ...(q.status && ['open', 'resolved', 'dismissed'].includes(q.status)
+        ? { status: q.status }
+        : {}),
+      ...(q.organizationId ? { organizationId: q.organizationId } : {}),
+    };
+    const [total, rows] = await Promise.all([
+      this.system.report.count({ where }),
+      this.system.report.findMany({
+        where,
+        orderBy: { createdAt: q.status === 'open' ? 'asc' : 'desc' },
+        ...this.skip(q),
+      }),
+    ]);
+    const reviewIds = rows.filter((r) => r.targetType === 'review').map((r) => r.targetId);
+    const [users, orgs, reviews] = await Promise.all([
+      this.system.user.findMany({
+        where: { id: { in: rows.map((r) => r.reporterUserId) } },
+        select: { id: true, email: true },
+      }),
+      this.orgNames(rows.map((r) => r.organizationId)),
+      this.system.review.findMany({
+        where: { id: { in: reviewIds } },
+        select: { id: true, rating: true, comment: true, status: true },
+      }),
+    ]);
+    const emails = new Map(users.map((u) => [u.id, u.email]));
+    const reviewById = new Map(reviews.map((r) => [r.id, r]));
+    await this.trace(adminId, 'reports', { filters: q });
+    return this.page(
+      q,
+      total,
+      rows.map((r) => {
+        const review = reviewById.get(r.targetId);
+        return {
+          id: r.id,
+          targetType: r.targetType as AdminReportRow['targetType'],
+          targetId: r.targetId,
+          organizationId: r.organizationId,
+          organizationName: orgs.get(r.organizationId) ?? '',
+          reporterEmail: emails.get(r.reporterUserId) ?? null,
+          category: r.category as AdminReportRow['category'],
+          details: r.details,
+          status: r.status as AdminReportRow['status'],
+          resolution: r.resolution,
+          createdAt: r.createdAt.toISOString(),
+          resolvedAt: r.resolvedAt?.toISOString() ?? null,
+          review: review
+            ? {
+                rating: review.rating,
+                comment: review.comment,
+                status: review.status as 'published' | 'hidden',
+              }
+            : null,
+        };
+      }),
+    );
+  }
+
   async auditLog(adminId: string, q: AdminListQuery): Promise<AdminPage<AdminAuditRow>> {
     const where: Prisma.AuditLogWhereInput = {
       ...(q.organizationId ? { organizationId: q.organizationId } : {}),
       ...(q.q ? { action: { startsWith: q.q } } : {}),
+      ...(q.entityType ? { entityType: q.entityType } : {}),
+      ...(q.from || q.to
+        ? { createdAt: { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) } }
+        : {}),
     };
     const [total, rows] = await Promise.all([
       this.system.auditLog.count({ where }),

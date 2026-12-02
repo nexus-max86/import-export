@@ -3,7 +3,7 @@
 import { CreateOrganizationSchema, ORG_ROLE_LABELS, type MembershipSummary } from '@konzia/shared';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Button, Card, Field, Logo, Notice } from '@/components/ui';
+import { Button, Card, Field, Logo, Notice, Loading } from '@/components/ui';
 import { setActiveOrg } from '@/lib/active-org';
 import { api, ApiError, fieldErrors } from '@/lib/api';
 
@@ -33,9 +33,10 @@ export default function ProHomePage() {
     void load();
   }, [load]);
 
-  function open(id: string) {
+  /** Activité existante : vue générale ; activité tout juste créée : d'abord les clients. */
+  function open(id: string, to = '/pro/vue-generale') {
     setActiveOrg(id);
-    router.push('/pro/clients');
+    router.push(to);
   }
 
   async function create(e: FormEvent<HTMLFormElement>) {
@@ -55,7 +56,7 @@ export default function ProHomePage() {
     setBusy(true);
     try {
       const org = await api<MembershipSummary>('/organizations', { body: parsed.data });
-      open(org.organizationId);
+      open(org.organizationId, '/pro/clients');
     } catch (err) {
       if (err instanceof ApiError) setFormError(err.message);
       setBusy(false);
@@ -66,7 +67,7 @@ export default function ProHomePage() {
     <main className="mx-auto flex max-w-md flex-col gap-5 px-4 py-10">
       <Logo />
       <h1 className="font-display text-2xl font-bold">Espace professionnel</h1>
-      {!orgs && <p className="text-muted">Chargement…</p>}
+      {!orgs && <Loading />}
       {orgs && orgs.length > 0 && (
         <ul className="flex flex-col gap-3">
           {orgs.map((o) => (
@@ -74,7 +75,7 @@ export default function ProHomePage() {
               <button
                 type="button"
                 onClick={() => open(o.organizationId)}
-                className="flex w-full flex-col items-start gap-1 rounded-2xl border border-line bg-surface px-5 py-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-copper"
+                className="flex w-full flex-col items-start gap-1 rounded-2xl border border-line bg-surface px-5 py-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <span className="font-semibold">{o.name}</span>
                 <span className="text-sm text-muted">
@@ -106,7 +107,7 @@ export default function ProHomePage() {
                   name="orgType"
                   value="independent"
                   defaultChecked
-                  className="size-4 accent-copper"
+                  className="size-4 accent-primary"
                 />
                 Commissionnaire indépendant
               </label>
@@ -115,7 +116,7 @@ export default function ProHomePage() {
                   type="radio"
                   name="orgType"
                   value="company"
-                  className="size-4 accent-copper"
+                  className="size-4 accent-primary"
                 />
                 Entreprise (plusieurs employés)
               </label>

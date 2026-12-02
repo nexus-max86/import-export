@@ -23,6 +23,9 @@ import {
   type ReceiveInput,
   type SupplierOrderInfo,
   type SupplierOrderInput,
+  OrgPurchasePageQuerySchema,
+  type OrgPurchasePage,
+  type OrgPurchasePageQuery,
 } from '@konzia/shared';
 import type { Response } from 'express';
 import type { AuthContext } from '../auth/auth.types';
@@ -56,6 +59,16 @@ export class SupplierOrdersController {
   ): Promise<{ fileId: string }> {
     if (!file) throw new BadRequestException('Choisissez une photo ou un PDF.');
     return this.purchases.storeProof(auth.userId, org, file);
+  }
+
+  @Get('supplier-orders/page')
+  @ForOrg('supplier_order.view')
+  page(
+    @Auth() auth: AuthContext,
+    @Org() org: OrgContext,
+    @Query(new ZodBody(OrgPurchasePageQuerySchema)) q: OrgPurchasePageQuery,
+  ): Promise<OrgPurchasePage> {
+    return this.purchases.page(auth.userId, org, q);
   }
 
   @Get('supplier-orders')

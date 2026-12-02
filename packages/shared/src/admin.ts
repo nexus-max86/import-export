@@ -14,6 +14,10 @@ export const AdminListQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   status: z.string().trim().max(40).optional(),
   organizationId: z.uuid().optional(),
+  /** Journal : type d'objet (organization, order, payment…) et période. */
+  entityType: z.string().trim().max(40).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
 });
 export type AdminListQuery = z.infer<typeof AdminListQuerySchema>;
 
@@ -26,6 +30,38 @@ export interface AdminOverview {
   paymentsToVerify: number;
   parcelsInProgress: number;
   disputesOpen: number;
+  /** 8 dernières semaines : inscriptions, demandes envoyées, commandes créées. */
+  weekly: { weekStart: string; signups: number; requests: number; orders: number }[];
+  /** Prochaines actions : la vérification et le litige qui attendent depuis le plus longtemps. */
+  queue: {
+    nextVerificationOrgId: string | null;
+    oldestVerificationHours: number | null;
+    nextDisputeId: string | null;
+    /** Signalements à traiter (R-11) et le plus ancien. */
+    openReports: number;
+    nextReportId: string | null;
+  };
+}
+
+/** Santé de la plateforme : sondes réelles et configuration en vigueur (aucun secret). */
+export interface AdminHealth {
+  checkedAt: string;
+  environment: 'development' | 'test' | 'production';
+  database: 'ok' | 'down';
+  redis: 'ok' | 'down';
+  emails: {
+    transport: 'fake' | 'smtp';
+    queued: number;
+    oldestQueuedMinutes: number | null;
+    sent24h: number;
+    failed24h: number;
+    /** Codes d'erreur des 7 derniers jours (jamais le contenu des messages). */
+    lastErrors: { code: string; count: number }[];
+  };
+  whatsapp: 'disabled' | 'fake' | 'cloud';
+  fileStorage: 'local' | 's3';
+  errorReporting: boolean;
+  productFetcher: 'http' | 'fake';
 }
 
 export interface AdminUserRow {

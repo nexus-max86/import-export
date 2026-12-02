@@ -14,6 +14,9 @@ import {
   type ShipmentStatus,
   type TrackingEventInput,
   type TrackingStepCode,
+  ORG_SHIPMENT_TABS,
+  type OrgShipmentPage,
+  type OrgShipmentPageQuery,
 } from '@konzia/shared';
 import { AuditService } from '../audit/audit.service';
 import type { OrgContext } from '../tenancy/org-context';
@@ -267,6 +270,50 @@ export class ShipmentsService {
       ...completed.map((orderId) => ({ kind: 'order_completed' as const, orderId })),
     ]);
     return result;
+  }
+
+  /** Liste paginée côté serveur : onglets par statut, recherche (villes, transporteur, suivi, colis). */
+  page(userId: string, org: OrgContext, q: OrgShipmentPageQuery): Promise<OrgShipmentPage> {
+    return this.db.run(userId, async (tx) => {
+      const base: Prisma.ShipmentWhereInput = { organizationId: org.organizationId };
+      if (q.q) {
+        const c = { contains: q.q, mode: 'insensitive' as const };
+        base.OR = [
+          { origin: c },
+          { destination: c },
+          { carrier: c },
+          { trackingNumber: c },
+          { reference: c },
+          { parcels: { some: { removedAt: null, parcel: { code: c } } } },
+        ];
+      }
+      const grouped = await tx.shipment.groupBy({
+        by: ['status'],
+        where: base,
+        _count: { _all: true },
+      });
+      const by = new Map(grouped.map((g) => [g.status as string, g._count._all]));
+      const counts = Object.fromEntries(
+        ORG_SHIPMENT_TABS.map((t) => [
+          t,
+          t === 'all' ? grouped.reduce((n, g) => n + g._count._all, 0) : (by.get(t) ?? 0),
+        ]),
+      ) as OrgShipmentPage['counts'];
+      const rows = await tx.shipment.findMany({
+        where: q.tab === 'all' ? base : { AND: [base, { status: q.tab }] },
+        select: SHIPMENT_SELECT,
+        orderBy: [{ createdAt: q.dir }, { id: 'asc' }],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+      });
+      return {
+        items: rows.map(toInfo),
+        total: counts[q.tab],
+        page: q.page,
+        pageSize: q.pageSize,
+        counts,
+      };
+    });
   }
 
   list(userId: string, org: OrgContext): Promise<ShipmentInfo[]> {

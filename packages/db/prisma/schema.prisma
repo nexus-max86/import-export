@@ -66,19 +66,19 @@ model User {
 }
 
 model Session {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
   /// SHA-256 du jeton ; le jeton lui-même n'est jamais stocké.
-  tokenHash  String    @unique @map("token_hash")
-  userAgent  String?   @map("user_agent")
+  tokenHash     String    @unique @map("token_hash")
+  userAgent     String?   @map("user_agent")
   /// Empreinte salée de l'adresse IP (jamais l'IP en clair).
-  ipHash     String?   @map("ip_hash")
-  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  ipHash        String?   @map("ip_hash")
+  lastSeenAt    DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
   /// Double authentification validée pour CETTE session (exigée pour l'administration).
   mfaVerifiedAt DateTime? @map("mfa_verified_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -788,8 +788,12 @@ model Order {
   adjustments OrderAdjustment[]
   payments    Payment[]
 
+  review       Review?
+  handoverCode OrderHandoverCode?
+
   @@index([organizationId, status])
   @@index([customerUserId])
+  @@index([organizationId, createdAt])
   @@map("orders")
 }
 
@@ -812,8 +816,10 @@ model OrderItem {
   order         Order               @relation(fields: [orderId], references: [id])
   supplierItems SupplierOrderItem[]
   parcelItems   ParcelItem[]
+  receipts      ItemReceipt[]
 
   @@index([orderId])
+  @@index([organizationId])
   @@map("order_items")
 }
 
@@ -832,6 +838,7 @@ model OrderEvent {
   order Order @relation(fields: [orderId], references: [id])
 
   @@index([orderId, at])
+  @@index([organizationId, at])
   @@map("order_events")
 }
 
@@ -1299,4 +1306,134 @@ model DisputeMessage {
 
   @@index([disputeId, createdAt])
   @@map("dispute_messages")
+}
+
+/// Entrepôt du commissionnaire (R-3) : lieu où les articles sont reçus et contrôlés.
+model Warehouse {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String
+  city           String?
+  address        String?
+  isActive       Boolean  @default(true) @map("is_active")
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  receipts ItemReceipt[]
+
+  @@index([organizationId])
+  @@map("warehouses")
+}
+
+/// Contrôle d'articles reçus (R-3) : quantité contrôlée, état, entrepôt et emplacement.
+/// Ajout seul : ni modification ni suppression ; une correction est un nouveau contrôle.
+model ItemReceipt {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  warehouseId     String   @map("warehouse_id") @db.Uuid
+  orderItemId     String   @map("order_item_id") @db.Uuid
+  supplierOrderId String?  @map("supplier_order_id") @db.Uuid
+  quantity        Int
+  condition       String
+  location        String?
+  note            String?
+  recordedBy      String   @map("recorded_by") @db.Uuid
+  recordedAt      DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id])
+
+  @@index([organizationId, recordedAt])
+  @@index([orderItemId])
+  @@index([warehouseId])
+  @@map("item_receipts")
+}
+
+/// Code de remise (D-2) : 4 chiffres donnés au client, saisis par le commissionnaire à la remise.
+/// Lisible seulement par le client (RLS) ; vérifié par la fonction verify_handover_code.
+model OrderHandoverCode {
+  orderId        String    @id @map("order_id") @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  customerUserId String    @map("customer_user_id") @db.Uuid
+  code           String
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  /// Erreurs cumulées : au-delà de 15, la vérification est bloquée (support Konzia).
+  totalFailed    Int       @default(0) @map("total_failed")
+  lockedUntil    DateTime? @map("locked_until") @db.Timestamptz(3)
+  verifiedAt     DateTime? @map("verified_at") @db.Timestamptz(3)
+  verifiedBy     String?   @map("verified_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "ohc_order_fkey")
+
+  @@index([organizationId])
+  @@map("order_handover_codes")
+}
+
+/// Tarifs publiés (R-10) : prix indicatif au kilo et délai par mode de transport, visibles sur
+/// le profil public. Indicatifs : le devis reste la seule base de la commande.
+model OrganizationRate {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  mode            String
+  pricePerKg      BigInt   @map("price_per_kg")
+  currency        String
+  leadTimeMinDays Int      @map("lead_time_min_days")
+  leadTimeMaxDays Int      @map("lead_time_max_days")
+  note            String?
+  updatedBy       String   @map("updated_by") @db.Uuid
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([organizationId, mode])
+  @@map("organization_rates")
+}
+
+/// Avis d'un client sur le commissionnaire d'une commande terminée (P1-4). Un seul par commande.
+/// Publié aussitôt ; l'administration peut le masquer (motif journalisé). Le commissionnaire
+/// peut répondre une fois, publiquement.
+model Review {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  orderId        String    @unique @map("order_id") @db.Uuid
+  customerUserId String    @map("customer_user_id") @db.Uuid
+  /// Nom affiché, figé à l'écriture (prénom et initiale).
+  authorName     String    @map("author_name")
+  rating         Int
+  comment        String?
+  status         String    @default("published")
+  hiddenReason   String?   @map("hidden_reason")
+  hiddenAt       DateTime? @map("hidden_at") @db.Timestamptz(3)
+  hiddenBy       String?   @map("hidden_by") @db.Uuid
+  reply          String?
+  repliedAt      DateTime? @map("replied_at") @db.Timestamptz(3)
+  repliedBy      String?   @map("replied_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "reviews_order_fkey")
+
+  @@index([organizationId, createdAt])
+  @@map("reviews")
+}
+
+/// Signalement (R-11) d'un commissionnaire ou d'un avis, traité par l'administration.
+/// Lisible par son seul auteur (et par l'administration, chemin système).
+model Report {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  /// Organisation concernée (le commissionnaire signalé, ou celui de l'avis signalé).
+  organizationId String    @map("organization_id") @db.Uuid
+  reporterUserId String    @map("reporter_user_id") @db.Uuid
+  targetType     String    @map("target_type")
+  targetId       String    @map("target_id") @db.Uuid
+  category       String
+  details        String
+  status         String    @default("open")
+  resolution     String?
+  resolvedBy     String?   @map("resolved_by") @db.Uuid
+  resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([organizationId])
+  @@map("reports")
 }

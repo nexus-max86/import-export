@@ -1,10 +1,11 @@
 'use client';
 
 import type { NotificationInfo, NotificationPreferenceInfo } from '@konzia/shared';
+import { Bell } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Button, Card, Logo, Notice } from '@/components/ui';
+import { Button, Card, Notice, Loading } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 
@@ -22,23 +23,19 @@ export function NotificationBell() {
     <Link
       href="/notifications"
       aria-label={count > 0 ? `Notifications, ${count} non lue(s)` : 'Notifications'}
-      className="relative inline-flex min-h-10 items-center rounded-full border border-line px-3 text-sm font-semibold"
+      className="relative inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full border border-line bg-surface px-2.5 text-sm font-semibold outline-none transition-[border-color,background-color] duration-150 ease-out-quint hover:border-muted focus-visible:ring-2 focus-visible:ring-primary sm:px-3"
     >
-      Notifications
+      <Bell aria-hidden size={18} strokeWidth={1.8} />
+      <span className="hidden sm:inline">Notifications</span>
       {count > 0 && (
-        <span className="ml-2 rounded-full bg-copper px-2 text-xs text-white">{count}</span>
+        <span
+          key={count}
+          className="animate-enter rounded-full bg-primary px-1.5 text-xs leading-5 text-on-primary tabular"
+        >
+          {count}
+        </span>
       )}
     </Link>
-  );
-}
-
-/** En-tête des pages client connecté : logo + notifications. */
-export function ClientHeader() {
-  return (
-    <header className="flex items-center justify-between gap-3">
-      <Logo />
-      <NotificationBell />
-    </header>
   );
 }
 
@@ -93,7 +90,7 @@ export function NotificationCenter() {
   }
 
   if (error) return <Notice tone="error">{error}</Notice>;
-  if (!list || !prefs) return <p className="text-sm text-muted">Chargement…</p>;
+  if (!list || !prefs) return <Loading lines={2} />;
   return (
     <>
       <Card>
@@ -114,15 +111,24 @@ export function NotificationCenter() {
                 <button
                   type="button"
                   onClick={() => void open(n)}
-                  className={`flex w-full flex-col gap-1 rounded-lg border p-3 text-left text-sm ${
-                    n.read ? 'border-line' : 'border-copper bg-copper-soft'
+                  className={`relative flex w-full flex-col gap-1 rounded-lg border border-line py-3 pr-3 pl-4 text-left text-sm outline-none transition-[background-color,border-color] duration-150 ease-out-quint hover:bg-sunken focus-visible:ring-2 focus-visible:ring-primary ${
+                    n.read
+                      ? 'text-muted'
+                      : 'bg-surface before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-full before:bg-primary'
                   }`}
                 >
-                  <span className="font-semibold">
-                    {!n.read && <span className="sr-only">Non lue : </span>}
+                  <span
+                    className={`flex items-center gap-2 font-semibold ${n.read ? '' : 'text-ink'}`}
+                  >
+                    {!n.read && (
+                      <>
+                        <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary" />
+                        <span className="sr-only">Non lue : </span>
+                      </>
+                    )}
                     {n.title}
                   </span>
-                  <span>{n.body}</span>
+                  <span className={n.read ? '' : 'text-ink'}>{n.body}</span>
                   <span className="text-xs text-muted">{fmtDate(n.createdAt)}</span>
                 </button>
               </li>

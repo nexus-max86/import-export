@@ -1,53 +1,93 @@
 'use client';
 
 import type { AdminOrganizationRow, AdminPage } from '@konzia/shared';
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
+import {
+  Activity,
+  ArrowLeftRight,
+  Boxes,
+  Flag,
+  LayoutDashboard,
+  MapPin,
+  Package,
+  Scale,
+  ScrollText,
+  ShieldCheck,
+  Store,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { ScrollNav, SideNav, SidebarLayout, type NavGroup } from '@/components/nav';
 import { Button, Logo, Notice } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 
-const LINKS = [
-  { href: '/admin', label: 'Vue globale' },
-  { href: '/admin/commissionnaires', label: 'Commissionnaires' },
-  { href: '/admin/utilisateurs', label: 'Utilisateurs' },
-  { href: '/admin/commandes', label: 'Commandes' },
-  { href: '/admin/paiements', label: 'Paiements' },
-  { href: '/admin/colis', label: 'Colis' },
-  { href: '/admin/litiges', label: 'Litiges' },
-  { href: '/admin/journal', label: 'Journal' },
-  { href: '/admin/villes', label: 'Villes' },
-  { href: '/admin/taux', label: 'Taux' },
+const GROUPS: NavGroup[] = [
+  {
+    title: 'Pilotage',
+    links: [
+      { href: '/admin', label: 'Vue globale', icon: LayoutDashboard },
+      { href: '/admin/verifications', label: 'Vérifications', icon: ShieldCheck },
+      { href: '/admin/commissionnaires', label: 'Commissionnaires', icon: Store },
+      { href: '/admin/utilisateurs', label: 'Utilisateurs', icon: Users },
+    ],
+  },
+  {
+    title: 'Opérations',
+    links: [
+      { href: '/admin/commandes', label: 'Commandes', icon: Package },
+      { href: '/admin/paiements', label: 'Paiements', icon: Wallet },
+      { href: '/admin/colis', label: 'Colis', icon: Boxes },
+      { href: '/admin/litiges', label: 'Litiges', icon: Scale },
+      { href: '/admin/signalements', label: 'Signalements', icon: Flag },
+    ],
+  },
+  {
+    title: 'Plateforme',
+    links: [
+      { href: '/admin/sante', label: 'Santé', icon: Activity },
+      { href: '/admin/journal', label: 'Journal', icon: ScrollText },
+      { href: '/admin/villes', label: 'Villes', icon: MapPin },
+      { href: '/admin/taux', label: 'Taux', icon: ArrowLeftRight },
+    ],
+  },
 ];
 
+const auditNote = (
+  <p className="text-xs text-muted">Chaque consultation est enregistrée dans le journal d’audit.</p>
+);
+
 export function AdminShell({ title, children }: { title: string; children: ReactNode }) {
-  const path = usePathname();
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-5 px-4 py-10">
-      <header className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <Logo />
-          <span className="text-sm font-semibold text-muted">Administration</span>
-        </div>
-        <nav aria-label="Administration" className="flex gap-2 overflow-x-auto">
-          {LINKS.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              aria-current={path === l.href ? 'page' : undefined}
-              className="min-h-10 shrink-0 rounded-full border border-line px-4 py-2 text-sm font-semibold aria-[current=page]:border-copper aria-[current=page]:bg-copper-soft"
-            >
-              {l.label}
-            </Link>
-          ))}
-        </nav>
-      </header>
-      <h1 className="font-display text-2xl font-bold">{title}</h1>
-      <p className="text-xs text-muted">
-        Chaque consultation est enregistrée dans le journal d’audit.
-      </p>
-      {children}
-    </main>
+    <SidebarLayout
+      sidebar={
+        <SideNav
+          label="Administration"
+          groups={GROUPS}
+          exact={['/admin']}
+          badge="Admin"
+          tone="admin"
+          bottom={
+            <p className="text-xs text-[#8f9ab3]">
+              Chaque consultation est enregistrée dans le journal d’audit.
+            </p>
+          }
+        />
+      }
+    >
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-10 lg:px-8">
+        <header className="flex flex-col gap-3 lg:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <Logo />
+            <span className="text-sm font-semibold text-muted">Administration</span>
+          </div>
+          <ScrollNav label="Administration" groups={GROUPS} exact={['/admin']} />
+        </header>
+        <h1 className="font-display text-2xl font-bold">{title}</h1>
+        <div className="lg:hidden">{auditNote}</div>
+        {children}
+      </main>
+    </SidebarLayout>
   );
 }
 
@@ -108,7 +148,7 @@ export function AdminList<T extends { id: string }>({
             placeholder={searchLabel}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="min-h-11 flex-1 rounded-lg border border-line px-3"
+            className="min-h-11 flex-1 rounded-lg border border-line-strong bg-surface px-3"
           />
           <Button type="submit" variant="ghost">
             Chercher
@@ -119,12 +159,12 @@ export function AdminList<T extends { id: string }>({
       {data && (
         <>
           <p className="text-sm text-muted">{data.total} résultat(s)</p>
-          <div className="overflow-x-auto rounded-lg border border-line">
+          <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
             <table className="w-full text-left text-sm">
-              <thead className="bg-copper-soft">
+              <thead className="bg-sunken">
                 <tr>
                   {columns.map((c) => (
-                    <th key={c.label} className="px-3 py-2 font-semibold">
+                    <th key={c.label} className="px-4 py-2.5 text-xs font-semibold text-muted">
                       {c.label}
                     </th>
                   ))}
@@ -132,9 +172,12 @@ export function AdminList<T extends { id: string }>({
               </thead>
               <tbody>
                 {data.items.map((row) => (
-                  <tr key={row.id} className="border-t border-line">
+                  <tr
+                    key={row.id}
+                    className="border-t border-line transition-colors duration-150 hover:bg-sunken/60"
+                  >
                     {columns.map((c) => (
-                      <td key={c.label} className="px-3 py-2 align-top">
+                      <td key={c.label} className="px-4 py-3 align-top">
                         {c.render(row)}
                       </td>
                     ))}

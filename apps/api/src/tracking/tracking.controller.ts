@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
   RouteTemplateSchema,
   ShipmentSchema,
@@ -10,6 +10,9 @@ import {
   type ShipmentInfo,
   type ShipmentInput,
   type TrackingEventInput,
+  OrgShipmentPageQuerySchema,
+  type OrgShipmentPage,
+  type OrgShipmentPageQuery,
 } from '@konzia/shared';
 import { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types';
@@ -30,6 +33,12 @@ export class TrackingController {
     private readonly shipments: ShipmentsService,
     private readonly customer: CustomerTrackingService,
   ) {}
+
+  /** Client : tous ses colis, toutes commandes confondues (ses articles seulement). */
+  @Get('parcels/mine')
+  myParcels(@Auth() auth: AuthContext): Promise<CustomerParcelTracking[]> {
+    return this.customer.mine(auth.userId);
+  }
 
   /** Client : suivi des colis de SA commande (ses articles seulement). */
   @Get('orders/:id/tracking')
@@ -54,6 +63,16 @@ export class TrackingController {
     @Body(new ZodBody(RouteTemplateSchema)) body: RouteTemplateInput,
   ): Promise<RouteTemplateInfo> {
     return this.tracking.createTemplate(auth.userId, org, body);
+  }
+
+  @Get('org/shipments/page')
+  @ForOrg('order.view')
+  shipmentsPage(
+    @Auth() auth: AuthContext,
+    @Org() org: OrgContext,
+    @Query(new ZodBody(OrgShipmentPageQuerySchema)) q: OrgShipmentPageQuery,
+  ): Promise<OrgShipmentPage> {
+    return this.shipments.page(auth.userId, org, q);
   }
 
   @Get('org/shipments')

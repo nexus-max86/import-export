@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -10,11 +12,19 @@ import {
   PURCHASE_RULE_LABELS,
   ORG_NEXT_STATUSES,
   ORDER_STATUS_LABELS,
+  ORG_ORDER_TABS,
+  ORG_ORDER_TAB_STATUSES,
   type OrderDetail,
+  type OrderNextAction,
+  type OrgOrderPage,
+  type OrgOrderPageQuery,
+  type OrgOrderTab,
+  type OrderPaymentStatus,
   type OrderStatus,
   type OrderSummary,
   type PurchaseRule,
 } from '@konzia/shared';
+import { REVIEW_SELECT, toReviewInfo } from '../reviews/reviews.service';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { OrgContext } from '../tenancy/org-context';
@@ -68,6 +78,41 @@ export async function nextOrderNumber(tx: Prisma.TransactionClient): Promise<str
 /** Statuts avant le premier achat fournisseur. */
 const PRE_PURCHASE_STATUSES: OrderStatus[] = ['awaiting_payment', 'payment_to_verify', 'paid'];
 
+/** Statuts de paiement pour lesquels un solde reste dû. */
+const OUTSTANDING: readonly OrderPaymentStatus[] = ['unpaid', 'partially_paid'];
+
+/** Prochaine action déduite de l'étape, du paiement et des réceptions (aucune donnée nouvelle). */
+export function nextAction(
+  status: OrderStatus,
+  payment: OrderPaymentStatus,
+  paymentPending: boolean,
+  itemsToReceive: boolean,
+): OrderNextAction | null {
+  if (status === 'completed' || status === 'cancelled' || status === 'in_dispute') return null;
+  if (paymentPending || status === 'payment_to_verify') return 'verify_payment';
+  switch (status) {
+    case 'awaiting_payment':
+      return 'await_payment';
+    case 'paid':
+      return 'purchase';
+    case 'purchasing':
+    case 'partially_purchased':
+      return 'complete_purchase';
+    case 'purchased':
+      return itemsToReceive ? 'receive' : 'pack';
+    case 'in_logistics':
+      return 'ship';
+    case 'in_transit':
+      return 'await_arrival';
+    case 'at_distribution_point':
+      return 'prepare_handover';
+    case 'ready_for_handover':
+      return OUTSTANDING.includes(payment) ? 'collect_balance' : 'hand_over';
+    default:
+      return null;
+  }
+}
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -95,6 +140,13 @@ export class OrdersService {
       if (to === 'purchasing') {
         const blocked = await purchaseBlockReason(tx, { id: orderId, ...order });
         if (blocked) throw new ConflictException(blocked);
+      }
+      // Décision D-1 : terminer une commande avec un solde impayé reste possible (crédit à un
+      // client de confiance), mais seulement avec un motif écrit, conservé dans l'historique.
+      if (to === 'completed' && OUTSTANDING.includes(order.paymentStatus) && !note?.trim()) {
+        throw new BadRequestException(
+          'Il reste un solde à payer : indiquez un motif pour terminer la commande.',
+        );
       }
       await tx.order.update({ where: { id: orderId }, data: { status: to }, select: { id: true } });
       await tx.orderEvent.create({
@@ -395,10 +447,111 @@ export class OrdersService {
         customerUserId: true,
         purchaseRule: true,
         depositBps: true,
+        paymentStatus: true,
       },
     });
     if (!o) throw new NotFoundException('Commande introuvable.');
     return o;
+  }
+
+  /** Tableau paginé du commissionnaire : onglets, recherche, tri, prochaine action (R-9). */
+  pageForOrg(userId: string, org: OrgContext, q: OrgOrderPageQuery): Promise<OrgOrderPage> {
+    return this.db.run(userId, async (tx) => {
+      const base: Prisma.OrderWhereInput = { organizationId: org.organizationId };
+      if (q.q) {
+        const term = q.q;
+        const digits = term.replace(/\D/g, '');
+        const customers = await tx.orgCustomer.findMany({
+          where: {
+            organizationId: org.organizationId,
+            OR: [
+              { fullName: { contains: term, mode: 'insensitive' } },
+              ...(digits.length >= 4 ? [{ phoneWhatsapp: { contains: digits } }] : []),
+            ],
+          },
+          select: { id: true },
+          take: 500,
+        });
+        base.OR = [
+          { number: { contains: term, mode: 'insensitive' } },
+          { orgCustomerId: { in: customers.map((c) => c.id) } },
+        ];
+      }
+      if (q.payment === 'owing') base.paymentStatus = { in: [...OUTSTANDING] };
+      if (q.payment === 'paid') base.paymentStatus = { notIn: [...OUTSTANDING] };
+
+      const grouped = await tx.order.groupBy({
+        by: ['status'],
+        where: base,
+        _count: { _all: true },
+      });
+      const byStatus = new Map(grouped.map((g) => [g.status, g._count._all]));
+      const counts = Object.fromEntries(
+        ORG_ORDER_TABS.map((tab) => [
+          tab,
+          tab === 'all'
+            ? grouped.reduce((n, g) => n + g._count._all, 0)
+            : ORG_ORDER_TAB_STATUSES[tab].reduce((n, s) => n + (byStatus.get(s) ?? 0), 0),
+        ]),
+      ) as Record<OrgOrderTab, number>;
+
+      const where: Prisma.OrderWhereInput =
+        q.tab === 'all' ? base : { ...base, status: { in: ORG_ORDER_TAB_STATUSES[q.tab] } };
+      const orderBy: Prisma.OrderOrderByWithRelationInput =
+        q.sort === 'amount'
+          ? { finalAmount: q.dir }
+          : q.sort === 'created'
+            ? { createdAt: q.dir }
+            : { updatedAt: q.dir };
+      const rows = await tx.order.findMany({
+        where,
+        orderBy: [orderBy, { id: 'desc' }],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+        select: { ...SUMMARY_SELECT, updatedAt: true },
+      });
+      const ids = rows.map((r) => r.id);
+      const [summaries, items, pending] = await Promise.all([
+        this.summaries(tx, rows),
+        tx.orderItem.findMany({
+          where: { orderId: { in: ids } },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            orderId: true,
+            description: true,
+            qtyPurchased: true,
+            qtyReceived: true,
+          },
+        }),
+        tx.payment.groupBy({
+          by: ['orderId'],
+          where: { orderId: { in: ids }, status: 'pending_verification' },
+          _count: { _all: true },
+        }),
+      ]);
+      const pendingIds = new Set(pending.map((p) => p.orderId));
+      return {
+        items: summaries.map((s, i) => {
+          const own = items.filter((it) => it.orderId === s.id);
+          return {
+            ...s,
+            itemCount: own.length,
+            firstItem: own[0]?.description ?? null,
+            updatedAt: rows[i]!.updatedAt.toISOString(),
+            nextAction: nextAction(
+              s.status,
+              s.paymentStatus,
+              pendingIds.has(s.id),
+              own.some((it) => it.qtyReceived < it.qtyPurchased),
+            ),
+          };
+        }),
+        total: counts[q.tab],
+        page: q.page,
+        pageSize: q.pageSize,
+        counts,
+      };
+    });
   }
 
   listForCustomer(userId: string): Promise<OrderSummary[]> {
@@ -429,6 +582,56 @@ export class OrdersService {
     return this.db.run(userId, (tx) =>
       this.detail(tx, { id: orderId, customerUserId: userId }, { forCustomer: true }),
     );
+  }
+
+  /**
+   * Remise au client (D-2) : le commissionnaire saisit le code donné par le client. La base
+   * vérifie (fonction verify_handover_code) sans jamais révéler le code ; les essais ratés
+   * sont comptés même quand la requête échoue, d'où la décision prise hors transaction.
+   */
+  async confirmHandover(
+    userId: string,
+    org: OrgContext,
+    orderId: string,
+    code: string,
+  ): Promise<OrderDetail> {
+    const result = await this.db.run(userId, async (tx) => {
+      const order = await tx.order.findFirst({
+        where: { id: orderId, organizationId: org.organizationId },
+        select: { id: true, status: true },
+      });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.status === 'cancelled') return 'cancelled' as const;
+      const [r] = await tx.$queryRaw<{ result: string }[]>`
+        SELECT verify_handover_code(${orderId}::uuid, ${code}) AS result`;
+      if (r?.result === 'ok')
+        await this.audit.record(tx, {
+          actorUserId: userId,
+          actorRole: org.role,
+          organizationId: org.organizationId,
+          action: 'order.handover_confirmed',
+          entityType: 'order',
+          entityId: orderId,
+        });
+      return (r?.result ?? 'none') as 'ok' | 'already' | 'wrong' | 'locked' | 'blocked' | 'none';
+    });
+    if (result === 'cancelled') throw new ConflictException('Commande annulée.');
+    if (result === 'already') throw new ConflictException('Remise déjà confirmée.');
+    if (result === 'none')
+      throw new BadRequestException('Ce client n’a pas de compte Konzia : pas de code de remise.');
+    if (result === 'wrong')
+      throw new BadRequestException('Code incorrect : demandez au client de le relire.');
+    if (result === 'blocked')
+      throw new HttpException(
+        'Trop d’erreurs sur ce code : la vérification est bloquée. Contactez l’équipe Konzia pour confirmer la remise.',
+        HttpStatus.LOCKED,
+      );
+    if (result === 'locked')
+      throw new HttpException(
+        'Trop d’essais : réessayez dans 15 minutes, avec le code affiché chez le client.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    return this.getForOrg(userId, org, orderId);
   }
 
   getForOrg(userId: string, org: OrgContext, orderId: string): Promise<OrderDetail> {
@@ -553,7 +756,27 @@ export class OrdersService {
       where: { id: o.quoteId },
       select: { quoteRequestId: true },
     });
+    // Code de remise : lu par le client seul (RLS) ; côté commissionnaire, seule la
+    // confirmation (événement de la commande) est connue.
+    const confirmed = o.events.find((e) => e.type === 'handover_confirmed');
+    let handover: OrderDetail['handover'] = null;
+    if (o.customerUserId !== null) {
+      if (opts.forCustomer) {
+        const h = await tx.orderHandoverCode.findUnique({
+          where: { orderId: o.id },
+          select: { code: true, verifiedAt: true },
+        });
+        if (h)
+          handover = {
+            code: h.verifiedAt ? null : h.code,
+            verifiedAt: h.verifiedAt?.toISOString() ?? null,
+          };
+      } else handover = { code: null, verifiedAt: confirmed?.at.toISOString() ?? null };
+    }
+    const review = await tx.review.findUnique({ where: { orderId: o.id }, select: REVIEW_SELECT });
     return {
+      handover,
+      review: review ? toReviewInfo(review) : null,
       ...summary!,
       agreedTotalAmount: Number(o.agreedTotalAmount),
       quoteVersionNo: version?.versionNo ?? 0,

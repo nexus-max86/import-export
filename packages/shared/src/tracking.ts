@@ -201,11 +201,36 @@ export interface CustomerParcelTracking {
   parcelCode: string;
   status: 'open' | 'closed' | 'delivered' | 'lost';
   currentLabel: string | null;
-  items: { orderNumber: string; description: string; quantity: number }[];
+  items: { orderId: string; orderNumber: string; description: string; quantity: number }[];
   events: {
     kind: 'step' | 'anomaly' | 'correction';
     label: string;
     occurredAt: string;
     location: string | null;
   }[];
+}
+
+/** Liste paginée des expéditions (espace professionnel). */
+export const ORG_SHIPMENT_TABS = ['planned', 'in_transit', 'arrived', 'cancelled', 'all'] as const;
+export type OrgShipmentTab = (typeof ORG_SHIPMENT_TABS)[number];
+
+export const OrgShipmentPageQuerySchema = z.object({
+  tab: z.enum(ORG_SHIPMENT_TABS).default('all'),
+  q: z.string().trim().max(80).optional(),
+  dir: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce
+    .number()
+    .int()
+    .refine((n) => [25, 50, 100].includes(n), 'Taille de page : 25, 50 ou 100.')
+    .default(25),
+});
+export type OrgShipmentPageQuery = z.infer<typeof OrgShipmentPageQuerySchema>;
+
+export interface OrgShipmentPage {
+  items: ShipmentInfo[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<OrgShipmentTab, number>;
 }
