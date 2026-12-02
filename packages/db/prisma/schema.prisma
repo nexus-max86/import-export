@@ -793,6 +793,7 @@ model Order {
 
   @@index([organizationId, status])
   @@index([customerUserId])
+  @@index([organizationId, createdAt])
   @@map("orders")
 }
 
@@ -818,6 +819,7 @@ model OrderItem {
   receipts      ItemReceipt[]
 
   @@index([orderId])
+  @@index([organizationId])
   @@map("order_items")
 }
 
@@ -836,6 +838,7 @@ model OrderEvent {
   order Order @relation(fields: [orderId], references: [id])
 
   @@index([orderId, at])
+  @@index([organizationId, at])
   @@map("order_events")
 }
 
