@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { ORG_HEADER, type CustomerParcelTracking } from '@konzia/shared';
 import { useEffect, useState } from 'react';
 import { StatusPill } from '@/components/status-pill';
@@ -20,44 +21,66 @@ export function CustomerTracking({ orderId }: { orderId: string }) {
     <Card>
       <h2 className="font-display text-lg font-bold">Suivi de mes colis</h2>
       {parcels.map((p) => (
-        <section key={p.parcelCode} className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono font-bold">{p.parcelCode}</span>
-            <StatusPill
-              tone={p.status === 'delivered' ? 'ok' : p.status === 'lost' ? 'bad' : 'warn'}
-            >
-              {p.status === 'delivered'
-                ? 'Livré'
-                : p.status === 'lost'
-                  ? 'Perdu'
-                  : (p.currentLabel ?? 'En préparation')}
-            </StatusPill>
-          </div>
-          <ul className="text-sm">
-            {p.items.map((i, idx) => (
-              <li key={idx}>
-                {i.description} × {i.quantity}
-              </li>
-            ))}
-          </ul>
-          {p.events.length > 0 && (
-            <ol className="flex flex-col gap-2 border-l-2 border-line pl-4 text-sm">
-              {p.events.map((e, idx) => (
-                <li key={idx} className="flex flex-col">
-                  <span className={`font-semibold ${e.kind === 'anomaly' ? 'text-danger' : ''}`}>
-                    {e.label}
-                  </span>
-                  <span className="text-muted">
-                    {fmtDate(e.occurredAt)}
-                    {e.location ? ` · ${e.location}` : ''}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+        <ParcelTracking key={p.parcelCode} p={p} />
       ))}
     </Card>
+  );
+}
+
+/** Un colis vu par le client : état, ses articles (avec leur commande si demandé), étapes. */
+export function ParcelTracking({
+  p,
+  withOrders = false,
+}: {
+  p: CustomerParcelTracking;
+  withOrders?: boolean;
+}) {
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-mono font-bold">{p.parcelCode}</span>
+        <StatusPill tone={p.status === 'delivered' ? 'ok' : p.status === 'lost' ? 'bad' : 'warn'}>
+          {p.status === 'delivered'
+            ? 'Livré'
+            : p.status === 'lost'
+              ? 'Perdu'
+              : (p.currentLabel ?? 'En préparation')}
+        </StatusPill>
+      </div>
+      <ul className="text-sm">
+        {p.items.map((i, idx) => (
+          <li key={idx}>
+            {i.description} × {i.quantity}
+            {withOrders && (
+              <>
+                {' · '}
+                <Link
+                  href={`/commandes/${i.orderId}`}
+                  className="font-mono text-[13px] font-semibold whitespace-nowrap text-primary-strong hover:underline"
+                >
+                  {i.orderNumber}
+                </Link>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {p.events.length > 0 && (
+        <ol className="flex flex-col gap-2 border-l-2 border-line pl-4 text-sm">
+          {p.events.map((e, idx) => (
+            <li key={idx} className="flex flex-col">
+              <span className={`font-semibold ${e.kind === 'anomaly' ? 'text-danger' : ''}`}>
+                {e.label}
+              </span>
+              <span className="text-muted">
+                {fmtDate(e.occurredAt)}
+                {e.location ? ` · ${e.location}` : ''}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 

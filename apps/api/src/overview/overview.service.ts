@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { can, type MoneyByCurrency, type OrgOverview, type OverviewAlert } from '@konzia/shared';
+import {
+  can,
+  type MoneyByCurrency,
+  type OrgOverview,
+  type OrgReport,
+  type OverviewAlert,
+} from '@konzia/shared';
 import type { OrgContext } from '../tenancy/org-context';
 import { TenantDb } from '../tenancy/tenant-db.service';
 
@@ -147,6 +153,102 @@ export class OverviewService {
         finance,
         ordersPerWeek: weeks.map((w) => ({ weekStart: w.week.toISOString(), count: Number(w.n) })),
         alerts,
+      };
+    });
+  }
+
+  /** Rapports sur une période : volumes, délais tenus, devis, montants. Lectures seules sous RLS. */
+  report(userId: string, org: OrgContext, days: number): Promise<OrgReport> {
+    const orgId = org.organizationId;
+    const from = new Date(Date.now() - days * 86_400_000);
+    return this.db.run(userId, async (tx) => {
+      const one = async <T>(sql: string): Promise<T> =>
+        (await tx.$queryRawUnsafe<T[]>(sql, orgId, from))[0]!;
+      const orders = await one<{ created: bigint; active: bigint }>(
+        `SELECT count(*) FILTER (WHERE created_at >= $2) AS created,
+                count(*) FILTER (WHERE ${ACTIVE}) AS active
+           FROM orders WHERE organization_id = $1::uuid`,
+      );
+      const ends = await one<{ completed: bigint; cancelled: bigint }>(
+        `SELECT count(DISTINCT order_id) FILTER (WHERE to_status = 'completed') AS completed,
+                count(DISTINCT order_id) FILTER (WHERE to_status = 'cancelled') AS cancelled
+           FROM order_events WHERE organization_id = $1::uuid AND at >= $2`,
+      );
+      const delivery = await one<{ n: bigint; avg_days: number | null; on_time: bigint }>(
+        `SELECT count(*) AS n,
+                avg(EXTRACT(EPOCH FROM d.done_at - o.created_at) / 86400)::float AS avg_days,
+                count(*) FILTER (WHERE d.done_at <= o.created_at + make_interval(days => qv.lead_time_max_days)) AS on_time
+           FROM (SELECT order_id, min(at) AS done_at FROM order_events
+                  WHERE organization_id = $1::uuid AND to_status = 'completed' GROUP BY order_id) d
+           JOIN orders o ON o.id = d.order_id
+           JOIN quote_versions qv ON qv.id = o.quote_version_id
+          WHERE d.done_at >= $2`,
+      );
+      const quotes = await one<{ sent: bigint; accepted: bigint }>(
+        `SELECT count(*) AS sent, count(*) FILTER (WHERE q.status = 'accepted') AS accepted
+           FROM quotes q
+          WHERE q.organization_id = $1::uuid
+            AND (SELECT min(v.sent_at) FROM quote_versions v WHERE v.quote_id = q.id) >= $2`,
+      );
+      const finance = can(org.role, 'payment.view');
+      const ordered = await tx.$queryRawUnsafe<{ currency: string; amount: bigint | null }[]>(
+        `SELECT currency, sum(final_amount)::bigint AS amount FROM orders
+          WHERE organization_id = $1::uuid AND created_at >= $2 AND status <> 'cancelled'
+          GROUP BY currency`,
+        orgId,
+        from,
+      );
+      const collected = finance
+        ? await tx.$queryRawUnsafe<{ currency: string; amount: bigint | null }[]>(
+            `SELECT o.currency,
+                    sum(CASE WHEN p.kind = 'refund' THEN -p.order_amount ELSE p.order_amount END)::bigint AS amount
+               FROM payments p JOIN orders o ON o.id = p.order_id
+              WHERE p.organization_id = $1::uuid AND p.status = 'confirmed' AND p.confirmed_at >= $2
+              GROUP BY o.currency`,
+            orgId,
+            from,
+          )
+        : [];
+      const owed = finance
+        ? await tx.$queryRawUnsafe<{ currency: string; amount: bigint | null }[]>(
+            `SELECT currency, sum(final_amount - order_net_paid(id))::bigint AS amount FROM orders
+              WHERE organization_id = $1::uuid AND status <> 'cancelled'
+              GROUP BY currency`,
+            orgId,
+          )
+        : [];
+      const top = await tx.$queryRawUnsafe<{ name: string; n: bigint }[]>(
+        `SELECT c.full_name AS name, count(*) AS n FROM orders o
+           JOIN org_customers c ON c.id = o.org_customer_id
+          WHERE o.organization_id = $1::uuid AND o.created_at >= $2 AND o.status <> 'cancelled'
+          GROUP BY c.id, c.full_name ORDER BY n DESC, c.full_name LIMIT 5`,
+        orgId,
+        from,
+      );
+      const pct = (a: bigint, b: bigint) =>
+        b > 0n ? Math.round((Number(a) / Number(b)) * 100) : null;
+      return {
+        days,
+        from: from.toISOString(),
+        orders: {
+          created: Number(orders.created),
+          completed: Number(ends.completed),
+          cancelled: Number(ends.cancelled),
+          active: Number(orders.active),
+        },
+        delivery: {
+          completed: Number(delivery.n),
+          averageDays:
+            delivery.avg_days === null ? null : Math.round(Number(delivery.avg_days) * 10) / 10,
+          onTimePercent: pct(delivery.on_time, delivery.n),
+        },
+        quotes: {
+          sent: Number(quotes.sent),
+          accepted: Number(quotes.accepted),
+          acceptancePercent: pct(quotes.accepted, quotes.sent),
+        },
+        money: { ordered: money(ordered), collected: money(collected), owed: money(owed) },
+        topCustomers: top.map((t) => ({ name: t.name, orders: Number(t.n) })),
       };
     });
   }

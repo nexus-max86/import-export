@@ -365,4 +365,22 @@ test('un client envoie une demande ; le commissionnaire la reçoit et l’ouvre'
   const download = pro.waitForEvent('download');
   await pro.getByRole('button', { name: 'Exporter les colis (Excel)' }).click();
   expect((await download).suggestedFilename()).toMatch(/^konzia-colis-\d{4}-\d{2}-\d{2}\.csv$/);
+
+  // --- Devis, rapports (propriétaire), mes colis et aide (client) ---
+  await pro.getByRole('link', { name: 'Devis', exact: true }).click();
+  await pro.getByRole('tab', { name: /Acceptés/ }).click();
+  await expect(pro.getByRole('button', { name: /Ruth/ }).first()).toBeVisible();
+  await shot(pro, '19-pro-devis');
+  await pro.getByRole('link', { name: 'Rapports', exact: true }).click();
+  await expect(pro.getByRole('heading', { name: 'Clients les plus actifs' })).toBeVisible();
+  await expect(pro.getByText('Créées', { exact: true })).toBeVisible();
+  await shot(pro, '20-pro-rapports');
+  await client.goto('/colis');
+  await expect(client.getByRole('heading', { name: 'Mes colis' })).toBeVisible();
+  await expect(client.getByText(/^KZ-P-/).first()).toBeVisible();
+  await expect(client.getByText('Chaussures de sécurité')).toHaveCount(0);
+  await shot(client, '21-client-mes-colis');
+  await client.goto('/aide');
+  await client.getByText('À quoi sert le code de remise ?').click();
+  await expect(client.getByText(/seulement quand vous recevez vos articles/)).toBeVisible();
 });

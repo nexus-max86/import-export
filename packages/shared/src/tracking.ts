@@ -201,7 +201,7 @@ export interface CustomerParcelTracking {
   parcelCode: string;
   status: 'open' | 'closed' | 'delivered' | 'lost';
   currentLabel: string | null;
-  items: { orderNumber: string; description: string; quantity: number }[];
+  items: { orderId: string; orderNumber: string; description: string; quantity: number }[];
   events: {
     kind: 'step' | 'anomaly' | 'correction';
     label: string;

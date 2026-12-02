@@ -18,6 +18,10 @@ import {
   type QuoteLineKind,
   type QuoteSettings,
   type QuoteVersionInfo,
+  ORG_QUOTE_TAB_STATUSES,
+  ORG_QUOTE_TABS,
+  type OrgQuotePage,
+  type OrgQuotePageQuery,
 } from '@konzia/shared';
 import { AuditService } from '../audit/audit.service';
 import { FxService } from '../fx/fx.service';
@@ -150,6 +154,93 @@ export class QuotesService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
   ) {}
+
+  /** Devis de l'organisation, paginés : onglets par statut, recherche par client. */
+  pageForOrg(userId: string, org: OrgContext, q: OrgQuotePageQuery): Promise<OrgQuotePage> {
+    return this.db.run(userId, async (tx) => {
+      const base: Prisma.QuoteWhereInput = { organizationId: org.organizationId };
+      if (q.q) {
+        const customers = await tx.orgCustomer.findMany({
+          where: {
+            organizationId: org.organizationId,
+            fullName: { contains: q.q, mode: 'insensitive' },
+          },
+          select: { id: true },
+          take: 500,
+        });
+        base.orgCustomerId = { in: customers.map((c) => c.id) };
+      }
+      const grouped = await tx.quote.groupBy({
+        by: ['status'],
+        where: base,
+        _count: { _all: true },
+      });
+      const by = new Map(grouped.map((g) => [g.status as string, g._count._all]));
+      const counts = Object.fromEntries(
+        ORG_QUOTE_TABS.map((t) => [
+          t,
+          t === 'all'
+            ? grouped.reduce((n, g) => n + g._count._all, 0)
+            : ORG_QUOTE_TAB_STATUSES[t].reduce((n, st) => n + (by.get(st) ?? 0), 0),
+        ]),
+      ) as OrgQuotePage['counts'];
+      const rows = await tx.quote.findMany({
+        where:
+          q.tab === 'all'
+            ? base
+            : { AND: [base, { status: { in: ORG_QUOTE_TAB_STATUSES[q.tab] } }] },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+        select: {
+          id: true,
+          quoteRequestId: true,
+          orgCustomerId: true,
+          status: true,
+          changeRequest: true,
+          updatedAt: true,
+          versions: {
+            orderBy: { versionNo: 'desc' },
+            take: 1,
+            select: {
+              versionNo: true,
+              currency: true,
+              totalAmount: true,
+              validUntil: true,
+              sentAt: true,
+            },
+          },
+        },
+      });
+      const customers = await tx.orgCustomer.findMany({
+        where: { id: { in: [...new Set(rows.map((r) => r.orgCustomerId))] } },
+        select: { id: true, fullName: true },
+      });
+      const names = new Map(customers.map((c) => [c.id, c.fullName]));
+      return {
+        items: rows.map((r) => {
+          const v = r.versions[0];
+          return {
+            id: r.id,
+            quoteRequestId: r.quoteRequestId,
+            customerName: names.get(r.orgCustomerId) ?? '',
+            status: r.status,
+            versionNo: v?.versionNo ?? 1,
+            currency: v?.currency ?? 'USD',
+            totalAmount: Number(v?.totalAmount ?? 0n),
+            validUntil: (v?.validUntil ?? r.updatedAt).toISOString(),
+            sentAt: v?.sentAt?.toISOString() ?? null,
+            updatedAt: r.updatedAt.toISOString(),
+            changeRequest: r.status === 'changes_requested' ? r.changeRequest : null,
+          };
+        }),
+        total: counts[q.tab],
+        page: q.page,
+        pageSize: q.pageSize,
+        counts,
+      };
+    });
+  }
 
   // --- Réglages de l'assistant ------------------------------------------------
 

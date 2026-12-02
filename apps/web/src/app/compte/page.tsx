@@ -107,9 +107,15 @@ export default function AccountPage() {
         </Link>
         <Link
           href="/commandes"
-          className="col-span-2 flex min-h-11 items-center justify-center rounded-lg border border-line px-4 text-center font-semibold"
+          className="flex min-h-11 items-center justify-center rounded-lg border border-line px-4 text-center font-semibold"
         >
           Mes commandes
+        </Link>
+        <Link
+          href="/colis"
+          className="flex min-h-11 items-center justify-center rounded-lg border border-line px-4 text-center font-semibold"
+        >
+          Mes colis
         </Link>
       </div>
       <Link

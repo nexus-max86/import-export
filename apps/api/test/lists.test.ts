@@ -75,4 +75,24 @@ describe('Achats et expéditions paginés', () => {
       .expect(200);
     expect(theirs.body.counts.all).toBe(0);
   });
+
+  it('devis : onglets par statut, recherche par client, réservés aux rôles qui font les devis', async () => {
+    const page = (qs: string) => asK(kaseba.agent.get(`/api/org/quotes/page?${qs}`)).expect(200);
+    const accepted = await page('tab=accepted');
+    expect(accepted.body.counts).toMatchObject({ draft: 0, sent: 0, accepted: 1, all: 1 });
+    expect(accepted.body.items[0]).toMatchObject({
+      status: 'accepted',
+      versionNo: 1,
+      currency: 'USD',
+      totalAmount: 13568,
+    });
+    expect((await page('tab=all&q=ruth')).body.total).toBe(1);
+    expect((await page('tab=all&q=personne')).body.total).toBe(0);
+    const logistique = await actor(t, 'Logistique');
+    await addMember(t, orgK, logistique.userId, 'logistics');
+    await logistique.agent
+      .get('/api/org/quotes/page')
+      .set(...asOrg(orgK))
+      .expect(403);
+  });
 });

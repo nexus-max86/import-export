@@ -21,7 +21,7 @@ const TABS: { href: string; label: string; icon: LucideIcon; match: (p: string) 
     href: '/commandes',
     label: 'Commandes',
     icon: Package,
-    match: (p) => p.startsWith('/commandes') || p.startsWith('/litiges'),
+    match: (p) => p.startsWith('/commandes') || p.startsWith('/litiges') || p.startsWith('/colis'),
   },
   {
     href: '/compte',

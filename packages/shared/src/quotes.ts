@@ -164,3 +164,55 @@ export interface QuoteInfo {
   /** Faux pour un client géré : le commissionnaire enregistre alors son accord. */
   customerHasAccount: boolean;
 }
+
+/** Liste paginée des devis du commissionnaire. */
+export const ORG_QUOTE_TABS = ['draft', 'sent', 'accepted', 'closed', 'all'] as const;
+export type OrgQuoteTab = (typeof ORG_QUOTE_TABS)[number];
+export const ORG_QUOTE_TAB_LABELS: Record<OrgQuoteTab, string> = {
+  draft: 'En préparation',
+  sent: 'Envoyés',
+  accepted: 'Acceptés',
+  closed: 'Refusés, expirés, retirés',
+  all: 'Tous',
+};
+export const ORG_QUOTE_TAB_STATUSES: Record<Exclude<OrgQuoteTab, 'all'>, QuoteStatus[]> = {
+  draft: ['draft'],
+  sent: ['sent', 'changes_requested'],
+  accepted: ['accepted'],
+  closed: ['rejected', 'expired', 'withdrawn'],
+};
+
+export const OrgQuotePageQuerySchema = z.object({
+  tab: z.enum(ORG_QUOTE_TABS).default('sent'),
+  q: z.string().trim().max(80).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce
+    .number()
+    .int()
+    .refine((n) => [25, 50, 100].includes(n), 'Taille de page : 25, 50 ou 100.')
+    .default(25),
+});
+export type OrgQuotePageQuery = z.infer<typeof OrgQuotePageQuerySchema>;
+
+export interface OrgQuoteRow {
+  id: string;
+  quoteRequestId: string;
+  customerName: string;
+  status: QuoteStatus;
+  versionNo: number;
+  currency: string;
+  totalAmount: number;
+  validUntil: string;
+  sentAt: string | null;
+  updatedAt: string;
+  /** Motif d'une correction demandée par le client, à traiter. */
+  changeRequest: string | null;
+}
+
+export interface OrgQuotePage {
+  items: OrgQuoteRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<OrgQuoteTab, number>;
+}

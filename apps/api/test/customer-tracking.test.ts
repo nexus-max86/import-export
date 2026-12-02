@@ -148,6 +148,14 @@ describe('Suivi client et exports', () => {
     expect(parcel.currentLabel).toBe('Reçu à l’entrepôt d’origine');
     const raw = JSON.stringify(res.body);
     expect(raw).not.toMatch(/Patrick|Chaussures|secrète|Carton|Contrôlé/);
+    // « Mes colis » : la même vue, toutes commandes confondues, avec le lien vers la commande.
+    const mine = await ruth.agent.get('/api/parcels/mine').expect(200);
+    expect(mine.body).toHaveLength(1);
+    expect(mine.body[0].items[0]).toMatchObject({ orderId: ruthOrder.id, quantity: 2 });
+    expect(JSON.stringify(mine.body)).not.toMatch(/Patrick|Chaussures|secrète|Carton/);
+    const intrus = await actor(t, 'Curieux');
+    expect((await intrus.agent.get('/api/parcels/mine').expect(200)).body).toEqual([]);
+    await t.agent().get('/api/parcels/mine').expect(401);
   });
 
   it('un autre utilisateur, ou une requête sans utilisateur, ne voit rien', async () => {

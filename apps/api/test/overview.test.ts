@@ -80,4 +80,40 @@ describe('Vue générale Business', () => {
       .set(...asOrg(orgK))
       .expect(403);
   });
+
+  it('rapports : volumes, délais tenus, devis acceptés, montants ; réservés à l’export', async () => {
+    // Commande terminée aujourd'hui : livrée dans le délai annoncé (21 jours maximum).
+    await t.prisma.orderEvent.create({
+      data: {
+        orderId,
+        organizationId: orgK,
+        type: 'status_changed',
+        toStatus: 'completed',
+        actorUserId: kaseba.userId,
+      },
+    });
+    const r = await kaseba.agent
+      .get('/api/org/overview/reports?days=30')
+      .set(...asOrg(orgK))
+      .expect(200);
+    expect(r.body).toMatchObject({
+      days: 30,
+      orders: { created: 1, completed: 1, cancelled: 0 },
+      delivery: { completed: 1, onTimePercent: 100 },
+      quotes: { sent: 1, accepted: 1, acceptancePercent: 100 },
+      topCustomers: [{ name: 'Ruth Kabeya', orders: 1 }],
+    });
+    expect(r.body.delivery.averageDays).toEqual(expect.any(Number));
+    expect(r.body.money.ordered).toEqual([{ currency: 'USD', amount: expect.any(Number) }]);
+    await kaseba.agent
+      .get('/api/org/overview/reports?days=7')
+      .set(...asOrg(orgK))
+      .expect(400);
+    const vendeuse = await actor(t, 'Vendeuse');
+    await addMember(t, orgK, vendeuse.userId, 'sales');
+    await vendeuse.agent
+      .get('/api/org/overview/reports')
+      .set(...asOrg(orgK))
+      .expect(403);
+  });
 });

@@ -34,6 +34,12 @@ export class TrackingController {
     private readonly customer: CustomerTrackingService,
   ) {}
 
+  /** Client : tous ses colis, toutes commandes confondues (ses articles seulement). */
+  @Get('parcels/mine')
+  myParcels(@Auth() auth: AuthContext): Promise<CustomerParcelTracking[]> {
+    return this.customer.mine(auth.userId);
+  }
+
   /** Client : suivi des colis de SA commande (ses articles seulement). */
   @Get('orders/:id/tracking')
   orderTracking(

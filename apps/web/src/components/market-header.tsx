@@ -81,6 +81,9 @@ export function MarketFooter() {
           <Link href="/commissionnaires" className="hover:text-ink">
             Commissionnaires
           </Link>
+          <Link href="/aide" className="hover:text-ink">
+            Aide
+          </Link>
           <Link href="/conditions" className="hover:text-ink">
             Conditions d’utilisation
           </Link>

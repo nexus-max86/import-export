@@ -1,10 +1,13 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
   QuoteDraftSchema,
   QuoteSettingsSchema,
   type QuoteDraftInput,
   type QuoteInfo,
   type QuoteSettings,
+  OrgQuotePageQuerySchema,
+  type OrgQuotePage,
+  type OrgQuotePageQuery,
 } from '@konzia/shared';
 import { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types';
@@ -51,6 +54,16 @@ export class QuotesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<QuoteInfo> {
     return this.quotes.open(auth.userId, org, id);
+  }
+
+  @Get('quotes/page')
+  @ForOrg('quote.edit')
+  page(
+    @Auth() auth: AuthContext,
+    @Org() org: OrgContext,
+    @Query(new ZodBody(OrgQuotePageQuerySchema)) q: OrgQuotePageQuery,
+  ): Promise<OrgQuotePage> {
+    return this.quotes.pageForOrg(auth.userId, org, q);
   }
 
   @Get('quotes/:id')
