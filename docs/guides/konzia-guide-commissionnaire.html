@@ -168,6 +168,12 @@ footer { color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--lin
         <h3>Régler votre profil</h3>
         <span class="where">Profil et vérification</span>
         <span>Vos sites (SHEIN, AliExpress, Amazon, Alibaba…), vos communes desservies, <strong>comment vos clients vous paient</strong> (numéros M-Pesa, Orange Money…) et le <strong>calcul de vos devis</strong> : commission en % et transport au kilo.</span>
+        <span class="small">Facultatif : des <strong>tarifs publiés</strong> (prix indicatif au kilo et délai par mode de transport), visibles sur votre profil public et dans l’annuaire.</span>
+      </span></label></li>
+      <li><label><input type="checkbox" id="s-entrepot"><span class="body">
+        <h3>Créer votre entrepôt</h3>
+        <span class="where">Entrepôt › Entrepôts</span>
+        <span>Par exemple « Entrepôt Guangzhou ». Vous y contrôlerez l’état et l’emplacement de chaque article reçu.</span>
       </span></label></li>
       <li><label><input type="checkbox" id="s-clients"><span class="body">
         <h3>Importer vos clients depuis Excel</h3>
@@ -204,6 +210,7 @@ footer { color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--lin
           </table>
         </div>
         <p>Accord donné sur WhatsApp ? <strong>Le client a donné son accord ?</strong> et notez comment (« accord par WhatsApp le 21/11 ») : la commande <span class="mono">KZ-2026-000087</span> est créée.</p>
+        <p class="small"><span class="where">Devis</span> liste tous vos devis ; une correction demandée par le client y apparaît en clair. Quand le client a consulté plusieurs commissionnaires, il compare les devis côte à côte, poste par poste.</p>
       </div></li>
 
       <li><span class="num" aria-hidden="true">3</span><div class="step">
@@ -223,7 +230,8 @@ footer { color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--lin
       <li><span class="num" aria-hidden="true">5</span><div class="step">
         <h3>L’achat chez le vendeur</h3>
         <p><span class="where">Achats</span> Cochez les articles, même de plusieurs commandes dans un seul panier SHEIN. Indiquez la boutique et le montant payé.</p>
-        <p class="small">Le montant réel payé reste privé : ni le client ni vos commerciaux ne le voient. À l’arrivée : <strong>Réception à l’entrepôt</strong>.</p>
+        <p class="small">Le montant réel payé reste privé : ni le client ni vos commerciaux ne le voient. À l’arrivée : <strong>Réception à l’entrepôt</strong>, avec l’état (conforme, endommagé, incomplet) et l’emplacement de chaque article.</p>
+        <p class="small"><span class="where">Entrepôt</span> Les articles reçus sans contrôle attendent dans « À contrôler » ; les autres sont « Disponibles » jusqu’à leur mise en colis.</p>
       </div></li>
 
       <li><span class="num" aria-hidden="true">6</span><div class="step">
@@ -246,6 +254,12 @@ code du colis : KZ-P-7KD3QX</div>
       </div></li>
 
       <li><span class="num" aria-hidden="true">8</span><div class="step">
+        <h3>La remise : code à 4 chiffres</h3>
+        <p>Le client voit un <strong>code de remise</strong> sur sa commande. En lui remettant ses articles, demandez-le et saisissez-le : <span class="where">Commande › Confirmer la remise</span>.</p>
+        <p class="small">Vous ne le connaissez pas à l’avance : il prouve la remise. 5 erreurs bloquent 15 minutes ; 15 erreurs au total bloquent la saisie (contactez l’équipe Konzia). Un client géré n’a pas de code.</p>
+      </div></li>
+
+      <li><span class="num" aria-hidden="true">9</span><div class="step">
         <h3>Prévenir le client sur WhatsApp</h3>
         <p>Sur la commande, <strong>Écrire au client sur WhatsApp</strong> : le message est déjà rédigé selon l’étape. Modifiez-le si besoin, puis <strong>Ouvrir dans WhatsApp</strong>.</p>
         <p class="bubble">Bonjour Ruth, il reste 45,00 USD à payer (commande KZ-2026-000087). Je lance l’achat dès réception.
@@ -259,19 +273,25 @@ code du colis : KZ-P-7KD3QX</div>
     <p><span class="where">Litiges</span> Le client a décrit le problème avec ses photos. <strong>Répondez avec une proposition</strong> : remboursement partiel, échange… Sans accord, l’équipe Konzia tranche et sa décision est visible de vous deux.</p>
   </section>
 
+  <section id="avis" aria-labelledby="t-reviews">
+    <h2 id="t-reviews">Les avis de vos clients</h2>
+    <p>Une commande terminée, le client peut laisser une note de 1 à 5 et un commentaire, publiés sur votre profil avec son prénom et l’initiale de son nom.</p>
+    <p><span class="where">Avis</span> <strong>Répondre publiquement</strong> une fois par avis. Un avis ne se supprime pas : s’il est faux ou abusif, <strong>signalez-le</strong> à l’équipe Konzia, qui peut le masquer.</p>
+  </section>
+
   <section id="equipe" aria-labelledby="t-team">
     <h2 id="t-team">Votre équipe</h2>
     <p><span class="where">Équipe › Inviter un collaborateur</span> Son e-mail et son rôle : il reçoit un lien et rejoint votre activité.</p>
     <div class="table-scroll">
       <table class="roles">
-        <tr><th scope="row">Commercial</th><td>Clients, demandes, devis, suivi des commandes, litiges</td></tr>
-        <tr><th scope="row">Acheteur</th><td>Achats chez les vendeurs (coûts réels)</td></tr>
-        <tr><th scope="row">Logistique</th><td>Colis, expéditions, étapes de suivi</td></tr>
-        <tr><th scope="row">Comptable</th><td>Paiements, remboursements, exports Excel</td></tr>
-        <tr><th scope="row">Livreur</th><td>Remise des colis</td></tr>
+        <tr><th scope="row">Commercial</th><td>Clients, demandes, devis, suivi des commandes, litiges, réponses aux avis</td></tr>
+        <tr><th scope="row">Acheteur</th><td>Achats chez les vendeurs (coûts réels), réception et contrôle</td></tr>
+        <tr><th scope="row">Logistique</th><td>Entrepôt et contrôles, colis, expéditions, étapes, remise</td></tr>
+        <tr><th scope="row">Comptable</th><td>Paiements, remboursements, rapports et exports Excel</td></tr>
+        <tr><th scope="row">Livreur</th><td>Remise des colis (code du client)</td></tr>
       </table>
     </div>
-    <p class="small">Exports Excel : <span class="where">Commandes › Exporter les commandes</span> et <span class="where">Colis › Exporter les colis</span>.</p>
+    <p class="small"><span class="where">Rapports</span> (propriétaire et comptable) : commandes, délais tenus, devis acceptés et montants encaissés sur 30 jours, 3 mois ou 12 mois, avec les exports Excel des commandes, des paiements et des colis.</p>
   </section>
 
   <section id="questions" aria-labelledby="t-faq">
@@ -285,6 +305,8 @@ code du colis : KZ-P-7KD3QX</div>
         <p>Enregistrez une Correction avec une explication. L’historique reste complet, c’est voulu.</p></details>
       <details><summary>Un client paie en francs congolais.</summary>
         <p>L’équipe Konzia publie le taux du jour. Le paiement en CDF est converti à ce taux, et le taux utilisé est conservé.</p></details>
+      <details><summary>Le client a oublié son code de remise.</summary>
+        <p>Il le retrouve sur sa commande dans l’application. Sinon, la remise se fait quand même : la confirmation par code est facultative.</p></details>
       <details><summary>Qui voit mes prix d’achat ?</summary>
         <p>Vous, vos acheteurs et votre comptable. Jamais vos clients, jamais vos commerciaux, jamais un autre commissionnaire.</p></details>
     </div>

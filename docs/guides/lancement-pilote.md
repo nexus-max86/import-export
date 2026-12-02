@@ -5,6 +5,8 @@ Objectif (ticket #31) : **les deux commissionnaires pilotes ont envoyé un devis
 ## A. Avant le premier rendez-vous [équipe Konzia]
 
 - [ ] Production en ligne : `https://app.<domaine>/api/health` répond `200` (guide `deploiement.md`).
+- [ ] Console **Santé** au vert : e-mails en SMTP, fichiers sur R2, lecture réelle des liens produits.
+- [ ] `https://app.<domaine>/robots.txt` et `/sitemap.xml` affichent bien le domaine de production.
 - [ ] Premier test de restauration de sauvegarde réussi et noté.
 - [ ] Compte administrateur créé, double authentification activée.
 - [ ] Taux USD → CDF du jour publié ; Lubumbashi active avec ses communes.
@@ -21,9 +23,12 @@ Objectif (ticket #31) : **les deux commissionnaires pilotes ont envoyé un devis
 | Dossier approuvé par l'admin | ☐ | ☐ |
 | Moyens de paiement saisis (M-Pesa, Orange Money…) | ☐ | ☐ |
 | Commission % et transport au kilo réglés | ☐ | ☐ |
+| Tarifs publiés (facultatif) | ☐ | ☐ |
+| Entrepôt créé (ex. Guangzhou) | ☐ | ☐ |
 | Clients importés depuis son fichier Excel | ☐ | ☐ |
 | Application ajoutée à l'écran d'accueil | ☐ | ☐ |
 | **Premier devis réel envoyé** | ☐ | ☐ |
+| Code de remise expliqué (à demander au client à la remise) | ☐ | ☐ |
 
 Pour l'import Excel : faites l'import avec le pilote, sur son fichier. L'aperçu signale les doublons et les numéros invalides : corrigez-les ensemble avant d'enregistrer.
 
