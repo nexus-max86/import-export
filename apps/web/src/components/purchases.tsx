@@ -383,15 +383,23 @@ export function ReceiveForm({
   const [conditions, setConditions] = useState<Record<string, ItemCondition>>({});
 
   useEffect(() => {
+    // Réponse d'un chargement abandonné ignorée : elle écraserait le choix déjà fait.
+    let stale = false;
     api<WarehouseInfo[]>('/org/warehouses', { org }).then(
       (list) => {
+        if (stale) return;
         const active = list.filter((w) => w.isActive);
         setWarehouses(active);
         // Un seul entrepôt : choisi d'office ; plusieurs : le premier, modifiable.
         if (active[0]) setWarehouseId(active[0].id);
       },
-      () => setWarehouses([]),
+      () => {
+        if (!stale) setWarehouses([]);
+      },
     );
+    return () => {
+      stale = true;
+    };
   }, [org]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
