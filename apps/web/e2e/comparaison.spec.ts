@@ -193,6 +193,18 @@ test('EF-52 : le client compare deux devis côte à côte, sans addition des mon
   ).toBeVisible();
   await shot(page, '00b-recherche');
 
+  // Aide : depuis le pied de page, une question s'ouvre et renvoie vers « Mes colis ».
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Aide' }).click();
+  await expect(page.getByRole('heading', { name: 'Aide', exact: true })).toBeVisible();
+  const tracking = page.locator('details', { hasText: 'Comment suivre mes articles ?' });
+  await tracking.getByText('Comment suivre mes articles ?').click();
+  await expect(tracking.getByRole('link', { name: 'Mes colis' })).toHaveAttribute('href', '/colis');
+  await expect(page.getByRole('link', { name: 'Écrire à Konzia sur WhatsApp' })).toHaveAttribute(
+    'href',
+    /^https:\/\/wa\.me\/243901951088\?text=/,
+  );
+  await shot(page, '00d-aide');
+
   await page.goto(`/commissionnaires/${slugs[0]}`);
   const rates = page.getByRole('table', { name: 'Tarifs publiés par mode de transport' });
   await expect(rates).toContainText('Bateau');
