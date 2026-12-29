@@ -28,6 +28,15 @@ describe('loadEnv', () => {
       loadEnv({ ...valid, NODE_ENV: 'production', EMAIL_TRANSPORT: 'smtp', SMTP_URL: 'smtp://x' }),
     ).toThrow(/FILE_STORAGE/);
   });
+  it('refuse de relâcher les limites par adresse IP en production', () => {
+    expect(loadEnv(valid).IP_RATE_LIMIT_FACTOR).toBe(1);
+    expect(loadEnv({ ...valid, NODE_ENV: 'test', IP_RATE_LIMIT_FACTOR: '10' })).toMatchObject({
+      IP_RATE_LIMIT_FACTOR: 10,
+    });
+    expect(() => loadEnv({ ...valid, NODE_ENV: 'production', IP_RATE_LIMIT_FACTOR: '10' })).toThrow(
+      /IP_RATE_LIMIT_FACTOR/,
+    );
+  });
   it('refuse une clé de chiffrement de mauvaise taille', () => {
     expect(() => loadEnv({ ...valid, FILES_ENCRYPTION_KEY: 'court' })).toThrow(
       /FILES_ENCRYPTION_KEY/,

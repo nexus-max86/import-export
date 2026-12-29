@@ -14,6 +14,7 @@ import {
   ORDER_STATUS_LABELS,
   ORG_ORDER_TABS,
   ORG_ORDER_TAB_STATUSES,
+  type HandoverTask,
   type OrderDetail,
   type OrderNextAction,
   type OrgOrderPage,
@@ -26,6 +27,7 @@ import {
 } from '@konzia/shared';
 import { REVIEW_SELECT, toReviewInfo } from '../reviews/reviews.service';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { OrgContext } from '../tenancy/org-context';
 import { TenantDb, type TenantTx } from '../tenancy/tenant-db.service';
@@ -119,6 +121,7 @@ export class OrdersService {
     private readonly db: TenantDb,
     private readonly system: PrismaService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // --- Commissionnaire : faire avancer, annuler, proposer un ajustement -----------------
@@ -634,6 +637,96 @@ export class OrdersService {
     return this.getForOrg(userId, org, orderId);
   }
 
+  /**
+   * Confirmation facultative de la réception par le client (D-2, audit P1-1), quand la remise
+   * n'a pas été confirmée par le code. La base vérifie que la commande est la sienne et que ses
+   * articles sont arrivés (fonction confirm_receipt_by_customer, qui écrit aussi l'audit).
+   */
+  async confirmReceiptByCustomer(userId: string, orderId: string): Promise<OrderDetail> {
+    const result = await this.db.run(userId, async (tx) => {
+      // Événement de la commande et journal d'audit écrits par la fonction elle-même.
+      const [r] = await tx.$queryRaw<{ result: string }[]>`
+        SELECT confirm_receipt_by_customer(${orderId}::uuid) AS result`;
+      return (r?.result ?? 'none') as 'ok' | 'already' | 'not_ready' | 'none';
+    });
+    if (result === 'none') throw new NotFoundException('Commande introuvable.');
+    if (result === 'already') throw new ConflictException('Réception déjà confirmée.');
+    if (result === 'not_ready')
+      throw new ConflictException(
+        'Vos articles ne sont pas encore arrivés au point de distribution : confirmez la réception une fois vos articles en main.',
+      );
+    await this.notifications.emit({ kind: 'receipt_confirmed', orderId });
+    return this.getForCustomer(userId, orderId);
+  }
+
+  /**
+   * Écran des remises (livreur, logistique, audit P1-1) : commandes arrivées au point de
+   * distribution ou prêtes, avec de quoi trouver le client. Jamais de montant ni de code.
+   */
+  handoverTasks(userId: string, org: OrgContext): Promise<HandoverTask[]> {
+    return this.db.run(userId, async (tx) => {
+      const orders = await tx.order.findMany({
+        where: {
+          organizationId: org.organizationId,
+          status: { in: ORG_ORDER_TAB_STATUSES.to_handover },
+        },
+        select: {
+          id: true,
+          number: true,
+          status: true,
+          orgCustomerId: true,
+          customerUserId: true,
+          items: { select: { description: true, quantity: true }, orderBy: { createdAt: 'asc' } },
+          events: {
+            where: { type: 'handover_confirmed' },
+            select: { at: true, actorUserId: true },
+            take: 1,
+          },
+        },
+        orderBy: { updatedAt: 'asc' },
+        take: 200,
+      });
+      const customers = await tx.orgCustomer.findMany({
+        where: { id: { in: [...new Set(orders.map((o) => o.orgCustomerId))] } },
+        select: {
+          id: true,
+          fullName: true,
+          phoneWhatsapp: true,
+          addressLine: true,
+          landmark: true,
+          city: { select: { name: true } },
+          serviceZone: { select: { name: true } },
+        },
+      });
+      const byId = new Map(customers.map((c) => [c.id, c]));
+      const tasks = orders.map((o): HandoverTask => {
+        const c = byId.get(o.orgCustomerId);
+        const ev = o.events[0];
+        return {
+          orderId: o.id,
+          orderNumber: o.number,
+          status: o.status,
+          customerName: c?.fullName ?? '',
+          customerPhone: c?.phoneWhatsapp ?? null,
+          city: c?.city?.name ?? null,
+          zone: c?.serviceZone?.name ?? null,
+          address: c?.addressLine ?? null,
+          landmark: c?.landmark ?? null,
+          items: o.items,
+          hasCode: o.customerUserId !== null,
+          confirmedAt: ev?.at.toISOString() ?? null,
+          confirmedBy: !ev
+            ? null
+            : ev.actorUserId !== null && ev.actorUserId === o.customerUserId
+              ? 'customer'
+              : 'code',
+        };
+      });
+      // À remettre d'abord, puis les remises déjà confirmées (en attente de clôture).
+      return [...tasks.filter((t) => !t.confirmedAt), ...tasks.filter((t) => t.confirmedAt)];
+    });
+  }
+
   getForOrg(userId: string, org: OrgContext, orderId: string): Promise<OrderDetail> {
     return this.db.run(userId, (tx) =>
       this.detail(tx, { id: orderId, organizationId: org.organizationId }),
@@ -758,7 +851,15 @@ export class OrdersService {
     });
     // Code de remise : lu par le client seul (RLS) ; côté commissionnaire, seule la
     // confirmation (événement de la commande) est connue.
-    const confirmed = o.events.find((e) => e.type === 'handover_confirmed');
+    const confirmed = await tx.orderEvent.findFirst({
+      where: { orderId: o.id, type: 'handover_confirmed' },
+      select: { at: true, actorUserId: true },
+    });
+    const confirmedBy = !confirmed
+      ? null
+      : confirmed.actorUserId !== null && confirmed.actorUserId === o.customerUserId
+        ? ('customer' as const)
+        : ('code' as const);
     let handover: OrderDetail['handover'] = null;
     if (o.customerUserId !== null) {
       if (opts.forCustomer) {
@@ -770,8 +871,10 @@ export class OrdersService {
           handover = {
             code: h.verifiedAt ? null : h.code,
             verifiedAt: h.verifiedAt?.toISOString() ?? null,
+            confirmedBy: h.verifiedAt ? confirmedBy : null,
           };
-      } else handover = { code: null, verifiedAt: confirmed?.at.toISOString() ?? null };
+      } else
+        handover = { code: null, verifiedAt: confirmed?.at.toISOString() ?? null, confirmedBy };
     }
     const review = await tx.review.findUnique({ where: { orderId: o.id }, select: REVIEW_SELECT });
     return {

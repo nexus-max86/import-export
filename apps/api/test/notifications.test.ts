@@ -1,3 +1,4 @@
+import { NOTIFICATION_TYPES } from '@konzia/shared';
 import { PrismaClient } from '@konzia/db';
 import { randomUUID } from 'node:crypto';
 import { NotificationsService } from '../src/notifications/notifications.service';
@@ -212,7 +213,7 @@ describe('Notifications', () => {
 
   it('préférences e-mail par type, activées par défaut', async () => {
     const prefs = await ruth.agent.get('/api/me/notification-preferences').expect(200);
-    expect(prefs.body).toHaveLength(15);
+    expect(prefs.body).toHaveLength(NOTIFICATION_TYPES.length); // 16 types, dont receipt_confirmed
     expect(prefs.body.every((p: { email: boolean }) => p.email)).toBe(true);
     const updated = await ruth.agent
       .put('/api/me/notification-preferences', {

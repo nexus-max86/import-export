@@ -20,6 +20,7 @@ export type DomainEvent =
   | { kind: 'items_received'; orderIds: string[] }
   | { kind: 'parcel_step'; parcelId: string; stepCode: string; anomaly?: boolean }
   | { kind: 'order_completed'; orderId: string }
+  | { kind: 'receipt_confirmed'; orderId: string }
   | {
       kind: 'dispute_updated';
       disputeId: string;
@@ -255,6 +256,25 @@ export class NotificationsService {
           type: e.kind,
           body: text(o.number),
           link: `/commandes/${o.id}`,
+        }));
+      }
+      case 'receipt_confirmed': {
+        // Le client a confirmé la réception dans l'application : l'équipe peut clore la commande.
+        const o = await db.order.findUniqueOrThrow({
+          where: { id: e.orderId },
+          select: { id: true, number: true, organizationId: true, orgCustomerId: true },
+        });
+        const customer = await db.orgCustomer.findUniqueOrThrow({
+          where: { id: o.orgCustomerId },
+          select: { fullName: true },
+        });
+        const to = await this.members(o.organizationId, ['owner', 'sales', 'logistics']);
+        return to.map((userId) => ({
+          recipientUserId: userId,
+          organizationId: o.organizationId,
+          type: 'receipt_confirmed' as const,
+          body: `${customer.fullName} confirme avoir reçu les articles de la commande ${o.number}.`,
+          link: `/pro/commandes/${o.id}`,
         }));
       }
       case 'dispute_updated': {

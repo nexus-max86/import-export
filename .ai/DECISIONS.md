@@ -58,7 +58,7 @@ Ne figurent ici que les décisions difficiles à défaire, surprenantes sans con
 ## D10 — Décisions de l'audit et de la refonte validées par le propriétaire (24/11/2026)
 
 - **Clôture avec solde impayé (D-1)** : autorisée seulement avec un motif écrit, gardé dans l'historique de la commande ; le client peut encore déclarer un paiement sur une commande terminée tant qu'un solde est dû.
-- **Remise (D-2)** : code à 4 chiffres donné au client et saisi à la remise ; confirmation facultative dans l'application (à construire).
+- **Remise (D-2)** : code à 4 chiffres donné au client et saisi à la remise ; confirmation facultative dans l'application par le client (« J'ai reçu mes articles », livrée le 29/12/2026, même effet que le code). Pas de photo de remise : le code suffit comme preuve pendant le pilote.
 - **Revenu (D-3)** : abonnement des commissionnaires, gratuit pendant le pilote ; pas de commission par commande.
 - **Positionnement (D-7)** : Konzia reste intermédiaire et n'encaisse pas pendant le pilote et la V1.
 - **Refonte UX/UI** (transformation B, `UX_AUDIT.md`, `NAVIGATION_ARCHITECTURE.md`, `DESIGN_SYSTEM.md`) :

@@ -9,6 +9,7 @@ import {
   type PurchaseRule,
   RecordAdjustmentDecisionSchema,
   UpdateOrderStatusSchema,
+  type HandoverTask,
   type OrderDetail,
   type OrderStatus,
   type OrderSummary,
@@ -50,6 +51,12 @@ export class OrdersController {
     @Query(new ZodBody(OrgOrderPageQuerySchema)) q: OrgOrderPageQuery,
   ): Promise<OrgOrderPage> {
     return this.orders.pageForOrg(auth.userId, org, q);
+  }
+
+  @Get('org/handovers')
+  @ForOrg('parcel.deliver')
+  handovers(@Auth() auth: AuthContext, @Org() org: OrgContext): Promise<HandoverTask[]> {
+    return this.orders.handoverTasks(auth.userId, org);
   }
 
   @Post('org/orders/:id/handover')
@@ -144,6 +151,14 @@ export class OrdersController {
     @Body(new ZodBody(DecideAdjustmentSchema)) body: { accepted: boolean },
   ): Promise<OrderDetail> {
     return this.orders.decideAdjustment(auth.userId, id, adjId, body.accepted);
+  }
+
+  @Post('orders/:id/confirm-receipt')
+  confirmReceipt(
+    @Auth() auth: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<OrderDetail> {
+    return this.orders.confirmReceiptByCustomer(auth.userId, id);
   }
 
   @Post('orders/:id/cancel')

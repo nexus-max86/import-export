@@ -136,6 +136,8 @@ Rien à faire à la main : `deploy.sh` applique les migrations avant de redémar
 | `reviews_reports` | Avis clients et signalements |
 | `handover_attempt_cap` | Blocage du code de remise après 15 erreurs |
 | `perf_indexes` | Index des nouvelles listes et des rapports |
+| `order_tracking_links` | Lien de suivi sans compte (R1) : un lien actif par commande, lecture publique par une seule fonction |
+| `customer_receipt_confirmation` | Confirmation de réception par le client dans l'application (D-2) |
 
 Le service web reçoit deux variables du fichier `compose.yml` : `API_ORIGIN` (réseau interne, automatique) et `APP_URL` (votre fichier d'environnement).
 

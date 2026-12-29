@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Boxes,
   FileText,
+  HandHelping,
   Inbox,
   Package,
   Plane,
@@ -25,38 +26,65 @@ import { allows, useOrgRole } from '@/lib/use-org-role';
 import { NotificationBell } from '@/components/notifications';
 import { Logo } from '@/components/ui';
 
-/** Liens de l'espace ; `perm` : affiché seulement aux rôles qui ont cette permission. */
+/**
+ * Liens de l'espace ; `perm` : la permission exigée par l'API de la page, pour ne montrer à
+ * chaque rôle (livreur, comptable…) que ce qu'il peut ouvrir. `strict` : caché aussi pendant le
+ * chargement du rôle (pages propres à quelques rôles).
+ */
 const GROUPS: (Omit<NavGroup, 'links'> & {
-  links: (NavGroup['links'][number] & { perm?: Permission })[];
+  links: (NavGroup['links'][number] & { perm?: Permission; strict?: boolean })[];
 })[] = [
   {
     title: 'Activité',
     links: [
-      { href: '/pro/vue-generale', label: 'Vue générale', icon: LayoutDashboard },
-      { href: '/pro/demandes', label: 'Demandes', icon: Inbox },
-      { href: '/pro/devis', label: 'Devis', icon: FileText },
-      { href: '/pro/commandes', label: 'Commandes', icon: Package },
-      { href: '/pro/achats', label: 'Achats', icon: ShoppingBag },
-      { href: '/pro/entrepot', label: 'Entrepôt', icon: Warehouse },
-      { href: '/pro/colis', label: 'Colis', icon: Boxes },
-      { href: '/pro/expeditions', label: 'Expéditions', icon: Plane },
+      {
+        href: '/pro/vue-generale',
+        label: 'Vue générale',
+        icon: LayoutDashboard,
+        perm: 'order.view',
+      },
+      { href: '/pro/demandes', label: 'Demandes', icon: Inbox, perm: 'request.view' },
+      { href: '/pro/devis', label: 'Devis', icon: FileText, perm: 'quote.edit' },
+      { href: '/pro/commandes', label: 'Commandes', icon: Package, perm: 'order.view' },
+      { href: '/pro/achats', label: 'Achats', icon: ShoppingBag, perm: 'supplier_order.view' },
+      { href: '/pro/entrepot', label: 'Entrepôt', icon: Warehouse, perm: 'order.view' },
+      { href: '/pro/colis', label: 'Colis', icon: Boxes, perm: 'order.view' },
+      { href: '/pro/expeditions', label: 'Expéditions', icon: Plane, perm: 'order.view' },
+      {
+        href: '/pro/remises',
+        label: 'Remises',
+        icon: HandHelping,
+        perm: 'parcel.deliver',
+        strict: true,
+      },
     ],
   },
   {
     title: 'Argent et suivi',
     links: [
-      { href: '/pro/paiements', label: 'Paiements', icon: Wallet },
-      { href: '/pro/litiges', label: 'Litiges', icon: Scale },
-      { href: '/pro/rapports', label: 'Rapports', icon: ChartColumn, perm: 'export.csv' },
+      { href: '/pro/paiements', label: 'Paiements', icon: Wallet, perm: 'payment.view' },
+      { href: '/pro/litiges', label: 'Litiges', icon: Scale, perm: 'dispute.respond' },
+      {
+        href: '/pro/rapports',
+        label: 'Rapports',
+        icon: ChartColumn,
+        perm: 'export.csv',
+        strict: true,
+      },
     ],
   },
   {
     title: 'Mon activité',
     links: [
-      { href: '/pro/clients', label: 'Clients', icon: Users },
-      { href: '/pro/avis', label: 'Avis', icon: Star },
+      { href: '/pro/clients', label: 'Clients', icon: Users, perm: 'customer.view' },
+      { href: '/pro/avis', label: 'Avis', icon: Star, perm: 'order.view' },
       { href: '/pro/equipe', label: 'Équipe', icon: UserCog },
-      { href: '/pro/profil', label: 'Profil et vérification', icon: BadgeCheck },
+      {
+        href: '/pro/profil',
+        label: 'Profil et vérification',
+        icon: BadgeCheck,
+        perm: 'org.verification.submit',
+      },
     ],
   },
 ];
@@ -75,8 +103,11 @@ function useGroups(): NavGroup[] {
   const role = useOrgRole(typeof window === 'undefined' ? null : getActiveOrg());
   return GROUPS.map((g) => ({
     ...g,
-    links: g.links.filter((l) => !l.perm || allows(role, l.perm)),
-  }));
+    // Rôle en cours de chargement : liens communs affichés (pas de saut de la barre).
+    links: g.links.filter((l) =>
+      role === undefined ? !l.strict : !l.perm || allows(role, l.perm),
+    ),
+  })).filter((g) => g.links.length > 0);
 }
 
 /** En-tête de l'espace professionnel sur téléphone et tablette (barre latérale au-delà). */

@@ -88,6 +88,8 @@ Chaque client qui a un compte voit un **code de remise** sur sa commande. Au mom
 - Vous ne connaissez pas ce code à l'avance : il prouve que le client a bien reçu ses articles.
 - Après 5 erreurs, la saisie est bloquée 15 minutes. Après 15 erreurs au total, elle est bloquée : contactez l'équipe Konzia.
 - Un client géré (sans application) n'a pas de code.
+- **Votre livreur** a son écran : **Remises**. Il y trouve les commandes arrivées, le nom, l'adresse et le téléphone du client, les articles à remettre, et saisit le code sur place. Il ne voit ni les prix ni les paiements. Ajoutez-le dans **Équipe** avec le rôle Livreur : à la connexion, il arrive directement sur ses remises.
+- **Personne n'a saisi le code ?** Le client peut confirmer lui-même dans l'application : **J'ai reçu mes articles**, une fois ses articles arrivés. Vous êtes prévenu, et la commande indique « Réception confirmée par le client ». Clôturez-la ensuite comme d'habitude.
 
 ### ⑨ Prévenir le client sur WhatsApp
 Sur chaque commande, **Écrire au client sur WhatsApp** : un message est déjà rédigé selon l'étape (rappel de paiement avec le reste dû, colis parti, colis arrivé…). Modifiez-le si besoin, puis **Ouvrir dans WhatsApp**.
@@ -125,7 +127,7 @@ Quand une commande est terminée, le client peut laisser une note de 1 à 5 et u
 | Acheteur | achats chez les vendeurs (coûts réels), réception et contrôle des articles |
 | Logistique | entrepôt et contrôles, colis, expéditions, étapes, remise (code) |
 | Comptable | paiements, remboursements, rapports et exports |
-| Livreur | remise des colis (code du client) |
+| Livreur | écran **Remises** : adresse du client, articles, saisie du code (ni prix ni paiements) |
 
 ## 6. Vue générale, rapports et exports
 - **Vue générale** : ce qui demande votre attention aujourd'hui (demandes en attente, paiements à vérifier, colis à expédier, commandes en retard sur le délai annoncé).

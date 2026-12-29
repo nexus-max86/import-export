@@ -37,7 +37,7 @@ export default function OrderPage() {
       {order && (
         <>
           <OrderView order={order} />
-          <CustomerHandoverCode order={order} />
+          <CustomerHandoverCode order={order} onChange={setOrder} />
           <CustomerReviewCard order={order} onChange={setOrder} />
           <CustomerTracking key={order.status} orderId={order.id} />
           <CustomerWhatsAppButton order={order} />

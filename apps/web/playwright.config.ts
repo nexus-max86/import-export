@@ -38,6 +38,8 @@ export default defineConfig({
         FILES_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString('base64'),
         FILE_STORAGE_DIR: '/tmp/konzia-e2e-storage',
         LOG_LEVEL: 'warn',
+        // Tous les parcours viennent de 127.0.0.1 : limites par IP relâchées (refusé en production).
+        IP_RATE_LIMIT_FACTOR: '10',
       },
     },
     {
