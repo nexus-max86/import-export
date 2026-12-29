@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Inject,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import {
   TERMS_VERSION,
   type LoginInput,
@@ -16,8 +10,13 @@ import { AuditService } from '../audit/audit.service';
 import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { randomToken, sha256 } from '../common/crypto';
+import { RateLimitService } from '../common/rate-limit.service';
 import { EmailQueue } from '../notifications/email-queue';
-import { resetPasswordMessage, verifyEmailMessage } from '../email/templates';
+import {
+  existingAccountMessage,
+  resetPasswordMessage,
+  verifyEmailMessage,
+} from '../email/templates';
 import { PrismaService } from '../prisma/prisma.service';
 import { burnPasswordCheck, hashPassword, verifyPassword } from './password';
 import { SessionService } from './session.service';
@@ -37,15 +36,49 @@ export class AuthService {
     private readonly outbox: EmailQueue,
     @Inject(ENV) private readonly env: Env,
     private readonly audit: AuditService,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
+  /**
+   * Réponse identique que l'adresse ait déjà un compte ou non (S-3) : le formulaire ne révèle
+   * pas qui est inscrit. Le titulaire d'un compte existant est prévenu par e-mail.
+   */
   async register(input: RegisterInput): Promise<void> {
     const existing = await this.prisma.user.findUnique({ where: { email: input.email } });
-    if (existing) throw new ConflictException('Un compte existe déjà avec cette adresse e-mail.');
-
-    // Deux inscriptions simultanées avec la même adresse : la contrainte unique tranche.
+    if (existing) {
+      // Même coût qu'une vraie inscription : le temps de réponse ne trahit pas le compte.
+      await hashPassword(input.password);
+      await this.notifyExistingAccount(existing);
+      return;
+    }
+    // Deux inscriptions simultanées avec la même adresse : la contrainte unique tranche ;
+    // la seconde se termine en silence, la première envoie le lien de vérification.
     const user = await this.createUser(input);
-    await this.sendVerification(user.id, user.email, user.displayName);
+    if (user) await this.sendVerification(user.id, user.email, user.displayName);
+  }
+
+  private async notifyExistingAccount(user: {
+    id: string;
+    email: string;
+    displayName: string;
+    status: string;
+  }): Promise<void> {
+    if (user.status !== 'active') return;
+    // Au plus 3 avertissements par heure et par compte : le formulaire ne sert pas à harceler.
+    try {
+      await this.rateLimit.consume(`register-existing:${user.id}`, 3, 3600);
+    } catch {
+      return;
+    }
+    await this.outbox.sendOrQueue(
+      existingAccountMessage(
+        user.email,
+        user.displayName,
+        `${this.env.APP_URL}/connexion`,
+        `${this.env.APP_URL}/mot-de-passe-oublie`,
+      ),
+      user.id,
+    );
   }
 
   private async createUser(input: RegisterInput) {
@@ -66,7 +99,7 @@ export class AuthService {
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        throw new ConflictException('Un compte existe déjà avec cette adresse e-mail.');
+        return null;
       }
       throw err;
     }

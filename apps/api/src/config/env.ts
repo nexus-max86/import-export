@@ -16,6 +16,8 @@ const EnvSchema = z
     /** Sel secret pour les empreintes d'IP. */
     HASH_SALT: z.string().min(32, 'HASH_SALT doit faire au moins 32 caractères.'),
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+    // Session refusée après ce nombre de jours sans activité (S-5), même avant son expiration.
+    SESSION_IDLE_DAYS: z.coerce.number().int().min(1).max(90).default(14),
     /** Nombre de proxys de confiance devant l'API (Caddy en production = 1). */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
     EMAIL_TRANSPORT: z.enum(['fake', 'smtp']).default('fake'),

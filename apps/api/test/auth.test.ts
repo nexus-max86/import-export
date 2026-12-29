@@ -62,20 +62,52 @@ describe('Authentification par e-mail', () => {
         .expect(400);
     });
 
-    it('deux inscriptions simultanées avec la même adresse : une seule réussit, l’autre reçoit 409', async () => {
+    it('deux inscriptions simultanées avec la même adresse : un seul compte, même réponse', async () => {
       const [a, b] = await Promise.all([
         t.agent().post('/api/auth/register', ruth),
         t.agent().post('/api/auth/register', ruth),
       ]);
-      expect([a.status, b.status].sort()).toEqual([201, 409]);
+      expect([a.status, b.status]).toEqual([201, 201]);
+      expect(await t.prisma.user.count({ where: { email: ruthEmail } })).toBe(1);
     });
 
-    it('refuse une adresse déjà utilisée, quelle que soit la casse', async () => {
+    it('adresse déjà inscrite : même réponse, aucun compte créé, le titulaire est prévenu (S-3)', async () => {
       await t.agent().post('/api/auth/register', ruth).expect(201);
+      const user = await t.prisma.user.findUniqueOrThrow({ where: { email: ruthEmail } });
+      const again = await t
+        .agent()
+        .post('/api/auth/register', {
+          ...ruth,
+          email: ruthEmail.toUpperCase(),
+          password: 'un-autre-mot-de-passe-77',
+          displayName: 'Intrus',
+        })
+        .expect(201);
+      expect(again.body).toEqual({});
+      expect(await t.prisma.user.count({ where: { email: ruthEmail } })).toBe(1);
+      const mail = t.outbox.lastTo(ruthEmail);
+      expect(mail?.subject).toBe('Vous avez déjà un compte Konzia');
+      expect(mail?.text).toContain('Bonjour Ruth Kabeya');
+      expect(mail?.text).toContain('/mot-de-passe-oublie');
+      // Le compte existant ne change pas : ni nom, ni mot de passe.
+      const after = await t.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+      expect(after.displayName).toBe('Ruth Kabeya');
+      expect(after.passwordHash).toBe(user.passwordHash);
       await t
         .agent()
-        .post('/api/auth/register', { ...ruth, email: ruthEmail.toUpperCase() })
-        .expect(409);
+        .post('/api/auth/login', { email: ruth.email, password: 'un-autre-mot-de-passe-77' })
+        .expect(401);
+    });
+
+    it('au plus 3 avertissements par heure au titulaire, sans changer la réponse', async () => {
+      await t.agent().post('/api/auth/register', ruth).expect(201);
+      for (let i = 0; i < 5; i++) {
+        await t.agent().post('/api/auth/register', ruth).expect(201);
+      }
+      const warnings = t.outbox.outbox.filter(
+        (m) => m.to === ruthEmail && m.subject === 'Vous avez déjà un compte Konzia',
+      );
+      expect(warnings).toHaveLength(3);
     });
   });
 
@@ -161,6 +193,34 @@ describe('Authentification par e-mail', () => {
       await laptop.post('/api/auth/logout-all').expect(204);
       await phone.get('/api/auth/me').expect(401);
       await laptop.get('/api/auth/me').expect(401);
+    });
+
+    it('refuse une session restée inactive plus de 14 jours, même avant son expiration (S-5)', async () => {
+      const phone = await registerAndLogin();
+      const laptop = t.agent();
+      await laptop
+        .post('/api/auth/login', { email: ruth.email, password: ruth.password })
+        .expect(204);
+      const sessions = (await laptop.get('/api/auth/sessions').expect(200)).body as {
+        id: string;
+        current: boolean;
+      }[];
+      const idle = sessions.find((s) => !s.current)!;
+      // 13 jours sans activité : encore acceptée.
+      await t.prisma.session.update({
+        where: { id: idle.id },
+        data: { lastSeenAt: new Date(Date.now() - 13 * 86_400_000) },
+      });
+      await phone.get('/api/auth/me').expect(200);
+      // 15 jours sans activité : refusée, et absente de la liste des appareils.
+      await t.prisma.session.update({
+        where: { id: idle.id },
+        data: { lastSeenAt: new Date(Date.now() - 15 * 86_400_000) },
+      });
+      await phone.get('/api/auth/me').expect(401);
+      const after = (await laptop.get('/api/auth/sessions').expect(200)).body as { id: string }[];
+      expect(after.map((s) => s.id)).not.toContain(idle.id);
+      await laptop.get('/api/auth/me').expect(200);
     });
 
     it('révoque une autre session par son identifiant', async () => {
