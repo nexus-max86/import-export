@@ -14,7 +14,8 @@ export function fmtDate(iso: string | null): string {
 export function fmtAmount(amount: number, currency: string): string {
   if (currency === 'USD' || currency === 'CDF' || currency === 'CNY')
     return formatMoney(amount, currency as Currency);
-  const whole = Math.trunc(amount / 100);
-  const cents = String(Math.abs(amount % 100)).padStart(2, '0');
-  return `${whole},${cents} ${currency}`;
+  // Signe à part : Math.trunc(-50 / 100) vaut -0, qui s'écrirait « 0 ».
+  const sign = amount < 0 ? '-' : '';
+  const abs = Math.abs(amount);
+  return `${sign}${Math.trunc(abs / 100)},${String(abs % 100).padStart(2, '0')} ${currency}`;
 }

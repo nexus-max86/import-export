@@ -1,6 +1,8 @@
 # Konzia — système de design
 
-Source de vérité des jetons : `apps/web/src/app/globals.css`. Composants : `apps/web/src/components/ui.tsx` et `nav.tsx`. Toute décision graphique nouvelle s'inscrit ici.
+> **Historique.** Ce document décrit la direction « Bordereau » (22/11/2026), remplacée par `DESIGN_SYSTEM.md` lors de la refonte validée en D10 (fusionnée le 02/12/2026). Ses couleurs et ses règles, dont « le cuivre plein une seule fois par écran », ne s'appliquent plus. Il est gardé pour retracer les choix.
+
+Toute décision graphique nouvelle s'inscrit désormais dans `DESIGN_SYSTEM.md`.
 
 ## Direction artistique : « Bordereau »
 

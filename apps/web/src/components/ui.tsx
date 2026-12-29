@@ -6,7 +6,6 @@ export function Logo({ inverse = false }: { inverse?: boolean }) {
   return (
     <Link
       href="/"
-      aria-label="Konzia, accueil"
       className={`flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary ${inverse ? 'text-white' : 'text-ink'}`}
     >
       {/* Le K et le point cuivre : la marque (même dessin que l'icône de l'application). */}
@@ -17,7 +16,10 @@ export function Logo({ inverse = false }: { inverse?: boolean }) {
         K
         <span className="absolute right-[5px] bottom-[8px] size-[7px] rounded-full bg-accent" />
       </span>
-      <span className="font-display text-[22px] font-extrabold tracking-tight">Konzia</span>
+      {/* Nom lu « Konzia, accueil » : il commence par le texte visible (WCAG 2.5.3). */}
+      <span className="font-display text-[22px] font-extrabold tracking-tight">
+        Konzia<span className="sr-only">, accueil</span>
+      </span>
     </Link>
   );
 }
@@ -59,7 +61,7 @@ export function Field({
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  // Une seule action principale par écran (docs/06) : c'est la seule en cuivre plein.
+  // Une seule action principale par carte ou formulaire : c'est la seule en bleu plein.
   primary: 'bg-primary text-on-primary hover:bg-primary-strong',
   secondary: 'border border-line-strong bg-surface text-ink hover:border-muted',
   ghost: 'border border-line bg-transparent text-ink hover:bg-sunken',

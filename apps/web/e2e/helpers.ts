@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type APIRequest, type APIRequestContext, type Page } from '@playwright/test';
 
 /** API visée : dev (3101) par défaut ; pile de production via E2E_API (ex. https://app.localhost). */
@@ -144,13 +146,39 @@ export async function submitVerificationViaApi(request: APIRequestContext, orgNa
 }
 
 /**
+ * Audit d'accessibilité (axe) de l'écran affiché : aucune violation grave ou critique des règles
+ * WCAG 2.2 A et AA (DESIGN_SYSTEM.md § 8). E2E_AXE=<fichier> écrit les violations dans ce fichier
+ * au lieu d'échouer ; E2E_AXE=0 désactive l'audit.
+ */
+export async function a11y(page: Page, name: string): Promise<void> {
+  const mode = process.env.E2E_AXE ?? 'strict';
+  if (mode === '0') return;
+  // Mode « legacy » : les parcours ouvrent leurs pages par browser.newPage(), sans contexte partagé.
+  const { violations } = await new AxeBuilder({ page })
+    .setLegacyMode(true)
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .exclude('nextjs-portal') // indicateur du serveur de développement de Next
+    .analyze();
+  const blocking = violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id} — ${v.help} : ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
+  if (mode === 'strict') {
+    expect(blocking, `accessibilité de l'écran « ${name} »`).toEqual([]);
+  } else if (blocking.length > 0) {
+    appendFileSync(mode, `${name}\n${blocking.map((b) => `  ${b}`).join('\n')}\n`);
+  }
+}
+
+/**
  * Capture d'écran nommée, seulement si E2E_SHOTS (dossier) est fourni : visite guidée de l'application.
  * E2E_SHOT_WIDTHS="390,768,1440" capture aussi chaque écran à ces largeurs (contrôle du responsive).
+ * L'audit d'accessibilité de l'écran a lieu à chaque appel, avec ou sans capture.
  */
 export async function shot(page: Page, name: string): Promise<void> {
+  await page.waitForLoadState('networkidle').catch(() => undefined);
+  await a11y(page, name);
   const dir = process.env.E2E_SHOTS;
   if (!dir) return;
-  await page.waitForLoadState('networkidle').catch(() => undefined);
   const widths = (process.env.E2E_SHOT_WIDTHS ?? '').split(',').map(Number).filter(Boolean);
   if (widths.length === 0) {
     await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
