@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequest, type APIRequestContext, type Page } from '@playwright/test';
 
 /** API visée : dev (3101) par défaut ; pile de production via E2E_API (ex. https://app.localhost). */
 export const API = process.env.E2E_API ?? 'http://localhost:3101';
@@ -163,4 +163,92 @@ export async function shot(page: Page, name: string): Promise<void> {
     await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: true, scale: 'css' });
   }
   if (initial) await page.setViewportSize(initial);
+}
+
+/**
+ * Mise en place par l'API : commissionnaire approuvé, client à Lubumbashi, demande d'un article,
+ * devis envoyé puis accepté. Renvoie la commande créée et les comptes, sans rien laisser ouvert.
+ */
+export async function acceptedOrderViaApi(
+  factory: APIRequest,
+  orgName: string,
+): Promise<{ orderId: string; orgId: string; slug: string; proEmail: string; email: string }> {
+  const pro = await factory.newContext();
+  const customer = await factory.newContext();
+  const proEmail = await verifiedAccount(pro, 'Kaseba');
+  await createOrgViaApi(pro, proEmail, orgName);
+  approveOrgInDb(orgName);
+  const orgs = (await (await pro.get(`${API}/api/organizations/mine`)).json()) as {
+    organizationId: string;
+    name: string;
+  }[];
+  const orgId = orgs.find((o) => o.name === orgName)!.organizationId;
+  const slug = (
+    (await (await customer.get(`${API}/api/commissioners`)).json()) as {
+      slug: string;
+      name: string;
+    }[]
+  ).find((d) => d.name === orgName)!.slug;
+
+  const email = await verifiedAccount(customer, 'Ruth');
+  await customer.post(`${API}/api/auth/login`, {
+    headers: CSRF,
+    data: { email, password: PASSWORD },
+  });
+  const cities = (await (await customer.get(`${API}/api/cities`)).json()) as {
+    id: string;
+    name: string;
+  }[];
+  await customer.put(`${API}/api/me/profile`, {
+    headers: CSRF,
+    data: { displayName: 'Ruth Kabeya', cityId: cities.find((c) => c.name === 'Lubumbashi')!.id },
+  });
+  const draft = (await (
+    await customer.post(`${API}/api/requests/draft/items`, {
+      headers: CSRF,
+      data: { source: 'manual', title: 'Robe midi plissée', quantity: 1 },
+    })
+  ).json()) as { id: string; items: { id: string }[] };
+  expect(
+    (
+      await customer.post(`${API}/api/requests/${draft.id}/send`, {
+        headers: CSRF,
+        data: { commissioners: [slug] },
+      })
+    ).status(),
+  ).toBe(201);
+  const h = { ...CSRF, 'x-konzia-org': orgId };
+  const q = (await (
+    await pro.post(`${API}/api/org/requests/${draft.id}/quote`, { headers: h })
+  ).json()) as { id: string };
+  const saved = await pro.put(`${API}/api/org/quotes/${q.id}/draft`, {
+    headers: h,
+    data: {
+      currency: 'USD',
+      validUntil: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+      leadTimeMinDays: 10,
+      leadTimeMaxDays: 20,
+      lines: [
+        {
+          kind: 'product',
+          quoteRequestItemId: draft.items[0]!.id,
+          description: 'Robe midi plissée',
+          quantity: 1,
+          unitAmount: 2500,
+        },
+      ],
+    },
+  });
+  expect(saved.status(), await saved.text()).toBe(200);
+  const sent = (await (
+    await pro.post(`${API}/api/org/quotes/${q.id}/send`, { headers: h })
+  ).json()) as { current: { id: string } };
+  const accepted = (await (
+    await customer.post(`${API}/api/quotes/${q.id}/accept`, {
+      headers: CSRF,
+      data: { versionId: sent.current.id },
+    })
+  ).json()) as { orderId: string };
+  await Promise.all([pro.dispose(), customer.dispose()]);
+  return { orderId: accepted.orderId, orgId, slug, proEmail, email };
 }
