@@ -84,4 +84,4 @@ install -d -m 750 -o deploy -g deploy /opt/konzia
 docker network inspect konzia-edge >/dev/null 2>&1 || docker network create konzia-edge >/dev/null
 
 echo "✓ Serveur prêt. Testez MAINTENANT dans un autre terminal : ssh deploy@<ip-du-serveur>"
-echo "  Puis placez /opt/konzia/{edge,production,staging}.env (chmod 600, propriétaire deploy)."
+echo "  Puis, connecté en deploy : bash init-env.sh (crée /opt/konzia/{edge,production,staging}.env)."

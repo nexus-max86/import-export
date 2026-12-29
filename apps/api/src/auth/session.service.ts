@@ -46,6 +46,7 @@ export class SessionService {
       !session ||
       session.revokedAt ||
       session.expiresAt <= now ||
+      this.isIdle(session.lastSeenAt, now) ||
       session.user.status !== 'active'
     ) {
       return null;
@@ -72,9 +73,20 @@ export class SessionService {
     return count;
   }
 
+  /** Inactive depuis plus de SESSION_IDLE_DAYS : refusée, même avant son expiration (S-5). */
+  private isIdle(lastSeenAt: Date, now: Date): boolean {
+    return now.getTime() - lastSeenAt.getTime() > this.env.SESSION_IDLE_DAYS * 86_400_000;
+  }
+
   async list(auth: AuthContext): Promise<SessionInfo[]> {
+    const now = new Date();
     const sessions = await this.prisma.session.findMany({
-      where: { userId: auth.userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      where: {
+        userId: auth.userId,
+        revokedAt: null,
+        expiresAt: { gt: now },
+        lastSeenAt: { gt: new Date(now.getTime() - this.env.SESSION_IDLE_DAYS * 86_400_000) },
+      },
       orderBy: { lastSeenAt: 'desc' },
     });
     return sessions.map((s) => ({

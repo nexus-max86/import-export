@@ -22,6 +22,13 @@ compose() { docker compose -p "konzia-${env}" --env-file "$envfile" -f "${here}/
 
 docker network inspect konzia-edge >/dev/null 2>&1 || docker network create konzia-edge >/dev/null
 
+# Frontal HTTPS (Caddy), commun à production et staging : démarré au premier déploiement, puis
+# laissé tel quel s'il tourne déjà. Sans edge.env, il est géré à la main (voir edge/compose.yml).
+if [ -f "${home}/edge.env" ]; then
+  echo "→ Frontal HTTPS"
+  docker compose -f "${here}/edge/compose.yml" --env-file "${home}/edge.env" up -d
+fi
+
 if [ "${SKIP_PULL:-0}" != "1" ]; then
   echo "→ Téléchargement des images ${tag}"
   compose --profile tools pull --quiet api web migrate backup

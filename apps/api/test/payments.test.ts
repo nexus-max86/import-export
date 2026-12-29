@@ -173,6 +173,9 @@ describe('Paiements directs', () => {
     // Le nom de la fiche client reste propre au commissionnaire : absent côté client.
     const own = await ruth.agent.get(`/api/orders/${orderId}/payments`).expect(200);
     expect(own.body[0].customerName).toBeUndefined();
+    // S-4 : la commande d'un autre client répond 404, comme une commande inexistante.
+    await other.agent.get(`/api/orders/${orderId}/payments`).expect(404);
+    await ruth.agent.get(`/api/orders/${randomUUID()}/payments`).expect(404);
   });
 
   it('paiement en francs congolais converti au taux en vigueur, taux conservé', async () => {

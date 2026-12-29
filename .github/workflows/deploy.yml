@@ -100,7 +100,7 @@ jobs:
           SERVER: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
         run: >
           scp -i ~/.ssh/id_deploy -r infra/deploy/compose.yml infra/deploy/deploy.sh
-          infra/deploy/restore-test.sh infra/deploy/edge "$SERVER:/opt/konzia/"
+          infra/deploy/restore-test.sh infra/deploy/init-env.sh infra/deploy/edge "$SERVER:/opt/konzia/"
       - name: Déploiement
         env:
           SERVER: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}

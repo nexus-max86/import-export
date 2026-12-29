@@ -54,20 +54,25 @@ Plus ceux demandés par Brevo (SPF, DKIM, DMARC) pour que les e-mails n'arrivent
    age-keygen -o konzia-backup.key     # clé PRIVÉE : gardez-la hors du serveur (gestionnaire de mots de passe + clé USB)
    ```
    La ligne `# public key: age1…` est la clé **publique**, qui va sur le serveur.
-2. Sur le serveur, en tant que `deploy`, créez à partir des modèles du dépôt :
-   - `/opt/konzia/edge.env` ← `infra/deploy/edge.env.example`
-   - `/opt/konzia/production.env` ← `infra/deploy/production.env.example`
-   - `/opt/konzia/staging.env` ← idem, avec **d'autres mots de passe** et `APP_URL=https://staging.<domaine>`
+2. Copiez `infra/deploy/init-env.sh` sur le serveur, comme `harden.sh`, puis lancez-le en tant que `deploy` :
+   ```bash
+   bash init-env.sh
+   ```
+   Le script pose ses questions une par une :
+   - le domaine et votre e-mail (avertissements des certificats) ;
+   - le mot de passe d'accès au staging (vide : il en génère un) ;
+   - la base : `local` (conteneur sur le serveur) ou `neon` (§ 4 bis), avec les deux chaînes de connexion Neon ;
+   - Brevo : l'identifiant et la clé SMTP ;
+   - Cloudflare R2 : l'identifiant du compte, puis les deux jetons (seau des fichiers, seau des sauvegardes) ;
+   - la clé **publique** age de l'étape 1 ;
+   - le DSN Sentry (facultatif).
 
-   Puis `chmod 600 /opt/konzia/*.env`. Générez chaque secret avec `openssl rand -hex 32` (et `openssl rand -base64 32` pour `FILES_ENCRYPTION_KEY`).
-
-   **`APP_URL` est obligatoire** (ex. `https://app.<domaine>`) : l'API s'en sert pour les liens des e-mails, et le site pour `sitemap.xml` et `robots.txt`. Sans elle, `docker compose` refuse de démarrer (« APP_URL requis »). `SENTRY_DSN` est facultatif : vide, l'alerte d'erreurs est simplement inactive.
-3. **Conservez aussi `FILES_ENCRYPTION_KEY` hors du serveur** : sans elle, les fichiers déjà stockés (RCCM, preuves de paiement) sont illisibles.
-4. Démarrez le frontal HTTPS (une fois) :
+   Il génère lui-même tous les autres secrets (mots de passe de la base, `HASH_SALT`, `FILES_ENCRYPTION_KEY`), différents pour la production et le staging. Il crée `/opt/konzia/edge.env`, `production.env` et `staging.env`, lisibles par `deploy` seul, et refuse d'écraser un fichier existant. Les modèles `*.env.example` du dépôt montrent le contenu attendu ; pour changer une valeur plus tard, modifiez le fichier (`nano /opt/konzia/production.env`) puis redéployez.
+3. **Copiez hors du serveur les deux `FILES_ENCRYPTION_KEY` affichées à la fin** (gestionnaire de mots de passe) : sans elles, les fichiers déjà stockés (RCCM, preuves de paiement) sont illisibles.
+4. Le frontal HTTPS (Caddy) démarre tout seul au premier déploiement et obtient les certificats Let's Encrypt. Pour le relancer à la main :
    ```bash
    cd /opt/konzia && docker compose -f edge/compose.yml --env-file edge.env up -d
    ```
-   Caddy obtient seul les certificats Let's Encrypt.
 
 ## 4 bis. Variante : base de données Neon
 
@@ -77,10 +82,7 @@ Au lieu du conteneur Postgres, la base peut être hébergée chez **Neon** (neon
    - version **Postgres 16** : l'outil de sauvegarde est en version 16 et refuse une base plus récente ;
    - région la plus proche des utilisateurs : Europe, par exemple Francfort.
 2. **[Vous]** Dans **Connect**, copiez la chaîne de connexion **directe**, c'est-à-dire en désactivant « Connection pooling » : son adresse ne contient pas `-pooler`. Retirez `&channel_binding=require` si Prisma la refuse.
-3. Dans `/opt/konzia/production.env`, choisissez l'**option B** du modèle :
-   - `COMPOSE_PROFILES=` vide ;
-   - `DATABASE_URL` : la chaîne de Neon ;
-   - `APP_DATABASE_URL` : la même adresse avec l'utilisateur `konzia_app` et le mot de passe `APP_DB_PASSWORD`.
+3. Lancez `init-env.sh` (§ 4) et répondez `neon` : il demande les deux chaînes, refuse une adresse `-pooler`, et écrit lui-même `DATABASE_URL`, `APP_DATABASE_URL` (utilisateur `konzia_app`) et `COMPOSE_PROFILES=` vide.
 4. Déployez normalement. `deploy.sh` voit qu'il n'y a pas de conteneur Postgres. Les migrations créent le rôle `konzia_app`, puis lui donnent la connexion après avoir vérifié qu'il ne contourne pas la RLS.
 
 Les sauvegardes chiffrées vers R2 (§ 8) restent actives et visent la base Neon. Le mode « scale to zero » de l'offre gratuite endort la base après 5 minutes sans activité : la première requête après une pause prend environ une seconde de plus.

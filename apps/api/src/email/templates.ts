@@ -31,6 +31,32 @@ export function resetPasswordMessage(to: string, name: string, link: string): Ou
   };
 }
 
+/** Inscription avec une adresse qui a déjà un compte (S-3) : seul le titulaire est prévenu. */
+export function existingAccountMessage(
+  to: string,
+  name: string,
+  loginLink: string,
+  resetLink: string,
+): OutgoingEmail {
+  return {
+    to,
+    subject: 'Vous avez déjà un compte Konzia',
+    text: [
+      `Bonjour ${name},`,
+      '',
+      'Quelqu’un vient d’essayer de créer un compte Konzia avec votre adresse e-mail. Vous en avez déjà un : aucun nouveau compte n’a été créé.',
+      '',
+      'Pour vous connecter :',
+      loginLink,
+      '',
+      'Mot de passe oublié ? Choisissez-en un nouveau :',
+      resetLink,
+      '',
+      'Si ce n’était pas vous, ignorez ce message : votre compte n’a pas changé.',
+    ].join('\n'),
+  };
+}
+
 export function invitationMessage(
   to: string,
   orgName: string,

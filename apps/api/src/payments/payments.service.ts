@@ -452,15 +452,21 @@ export class PaymentsService {
   // --- Lectures ------------------------------------------------------------------------
 
   listForCustomerOrder(userId: string, orderId: string): Promise<PaymentInfo[]> {
-    return this.db.run(userId, async (tx) =>
-      (
+    return this.db.run(userId, async (tx) => {
+      // Commande d'un autre ou inexistante : 404, comme les autres routes de la commande (S-4).
+      const order = await tx.order.findFirst({
+        where: { id: orderId, customerUserId: userId },
+        select: { id: true },
+      });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      return (
         await tx.payment.findMany({
           where: { orderId, customerUserId: userId },
           select: PAYMENT_SELECT,
           orderBy: { createdAt: 'asc' },
         })
-      ).map(toInfo),
-    );
+      ).map(toInfo);
+    });
   }
 
   listForOrg(
