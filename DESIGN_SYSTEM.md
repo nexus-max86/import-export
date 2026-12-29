@@ -1,8 +1,11 @@
-# KONZIA — Système de design (proposition)
+# KONZIA — Système de design
 
-24/11/2026. Ce système remplacera la direction « Bordereau » décrite dans `DESIGN.md`, **après validation**. Planche visuelle : artboard 9 des maquettes (https://claude.ai/artifact/KS4uZ4Rh6ZghSvqJg4tZjS).
+**Référence en vigueur.** Proposé le 24/11/2026, validé par le propriétaire (décision D10), mis en œuvre pendant la refonte et fusionné sur `main` le 02/12/2026 (#32). Il remplace la direction « Bordereau », que `DESIGN.md` garde pour l'historique. Planche visuelle : artboard 9 des maquettes (https://claude.ai/artifact/KS4uZ4Rh6ZghSvqJg4tZjS).
 
-Une fois validé, il sera mis en œuvre dans `apps/web/src/app/globals.css` (jetons Tailwind 4) et dans les composants. Une page de démonstration des composants est prévue en phase 1 (`/design-system`, réservée au développement).
+- Jetons : `apps/web/src/app/globals.css` (Tailwind 4), qui fait foi en cas d'écart avec ce document.
+- Composants : `apps/web/src/components/` (`ui.tsx`, `status-pill.tsx`, `data-table.tsx`, `drawer.tsx`, `nav.tsx`…), testés dans les fichiers `*.test.tsx` voisins.
+- La colonne « Existe ? » du § 5 décrit l'état **avant** la refonte ; la page de démonstration `/design-system` n'a pas été construite : la visite guidée (§ 9) en tient lieu.
+- Le bleu sert aux actions, le cuivre à la marque seulement : la règle « un seul cuivre plein par écran » de l'ancien système (écart I-8 de l'audit) n'a plus d'objet.
 
 ---
 
@@ -27,23 +30,23 @@ Une fois validé, il sera mis en œuvre dans `apps/web/src/app/globals.css` (jet
 
 Palette officielle du plan directeur, **complétée** par des teintes de texte qui passent le contraste WCAG AA. Les ratios sont calculés.
 
-| Jeton                                       | Valeur                            | Usage                                      | Contraste                                            |
-| ------------------------------------------- | --------------------------------- | ------------------------------------------ | ---------------------------------------------------- |
-| `primary`                                   | `#2457F5`                         | Action principale, lien, sélection         | blanc sur bleu 5,6:1                                 |
-| `primary-dark`                              | `#1742C5`                         | Survol, appui, texte sur `primary-soft`    | —                                                    |
-| `primary-soft`                              | `#EEF2FE`                         | Sélection, pastille d'information          | —                                                    |
-| `bg`                                        | `#F7F8FC`                         | Fond des pages                             | —                                                    |
-| `surface`                                   | `#FFFFFF`                         | Cartes, tableaux, panneaux                 | —                                                    |
-| `sunken`                                    | `#F1F4FA`                         | En-tête de tableau, survol de menu         | —                                                    |
-| `ink`                                       | `#172033`                         | Texte principal                            | 16:1                                                 |
-| `ink-2`                                     | `#3D4659`                         | Texte secondaire appuyé                    | 9,5:1                                                |
-| `muted`                                     | `#697386`                         | Métadonnées                                | 4,5:1 sur `bg`                                       |
-| `border` / `border-strong`                  | `#E5E9F2` / `#D5DBE8`             | Filets / champs                            | —                                                    |
-| `success` / `success-text` / `success-soft` | `#16845B` / `#11694A` / `#E6F4EE` | Payé, confirmé, remis                      | texte 5,9:1                                          |
-| `warning` / `warning-text` / `warning-soft` | `#D98B20` / `#8A5300` / `#FFF3DF` | En attente, estimation, acompte            | texte 5,8:1 (`#D98B20` en texte : 2,7, **interdit**) |
-| `danger` / `danger-text` / `danger-soft`    | `#D64545` / `#A12A2A` / `#FDE7E7` | Refus, retard, erreur                      | texte 6,2:1 (`#D64545` en texte : 4,4, **interdit**) |
-| `accent` / `accent-text` / `accent-soft`    | `#B87345` / `#7E4A26` / `#F6EDE6` | Point de marque, « Business », « bientôt » | texte 7,3:1 (`#B87345` en texte : 3,8, **interdit**) |
-| `admin-ink`                                 | `#121A2B`                         | Barre latérale Admin                       | —                                                    |
+| Jeton                                       | Valeur                            | Usage                                      | Contraste                                                                                                 |
+| ------------------------------------------- | --------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `primary`                                   | `#2457F5`                         | Action principale, lien, sélection         | blanc sur bleu 5,6:1                                                                                      |
+| `primary-dark`                              | `#1742C5`                         | Survol, appui, texte sur `primary-soft`    | —                                                                                                         |
+| `primary-soft`                              | `#EEF2FE`                         | Sélection, pastille d'information          | —                                                                                                         |
+| `bg`                                        | `#F7F8FC`                         | Fond des pages                             | —                                                                                                         |
+| `surface`                                   | `#FFFFFF`                         | Cartes, tableaux, panneaux                 | —                                                                                                         |
+| `sunken`                                    | `#F1F4FA`                         | En-tête de tableau, survol de menu         | —                                                                                                         |
+| `ink`                                       | `#172033`                         | Texte principal                            | 16:1                                                                                                      |
+| `ink-2`                                     | `#3D4659`                         | Texte secondaire appuyé                    | 9,5:1                                                                                                     |
+| `muted`                                     | `#636E82`                         | Métadonnées                                | 4,5:1 sur tous les fonds clairs, pastilles comprises (`#697386` jusqu'au 29/12/2026 : 4,3:1 sur `sunken`) |
+| `border` / `border-strong`                  | `#E5E9F2` / `#D5DBE8`             | Filets / champs                            | —                                                                                                         |
+| `success` / `success-text` / `success-soft` | `#16845B` / `#11694A` / `#E6F4EE` | Payé, confirmé, remis                      | texte 5,9:1                                                                                               |
+| `warning` / `warning-text` / `warning-soft` | `#D98B20` / `#8A5300` / `#FFF3DF` | En attente, estimation, acompte            | texte 5,8:1 (`#D98B20` en texte : 2,7, **interdit**)                                                      |
+| `danger` / `danger-text` / `danger-soft`    | `#D64545` / `#A12A2A` / `#FDE7E7` | Refus, retard, erreur                      | texte 6,2:1 (`#D64545` en texte : 4,4, **interdit**)                                                      |
+| `accent` / `accent-text` / `accent-soft`    | `#B87345` / `#7E4A26` / `#F6EDE6` | Point de marque, « Business », « bientôt » | texte 7,3:1 (`#B87345` en texte : 3,8, **interdit**)                                                      |
+| `admin-ink`                                 | `#121A2B`                         | Barre latérale Admin                       | —                                                                                                         |
 
 **Règles**
 
@@ -160,4 +163,14 @@ Les teintes d'une répartition **diffèrent aussi en clarté** et sont doublées
 - Libellés sur tous les champs.
 - Erreurs reliées à leur champ.
 - Mouvement réduit respecté.
-- Un audit automatique (axe) sera ajouté aux parcours de bout en bout.
+- Audit automatique (axe, règles WCAG 2.2 A et AA) de chaque écran de la visite guidée, dans les parcours de bout en bout (`a11y` dans `apps/web/e2e/helpers.ts`) : une violation grave ou critique fait échouer la CI.
+
+## 9. Contrôle visuel
+
+Les parcours Playwright enregistrent les captures de la visite guidée (35 écrans en décembre 2026), à plusieurs largeurs :
+
+```bash
+E2E_SHOTS=<dossier> E2E_SHOT_WIDTHS=390,768,1440 pnpm --filter @konzia/web e2e
+```
+
+Aucun débordement horizontal n'est accepté à 390 px.

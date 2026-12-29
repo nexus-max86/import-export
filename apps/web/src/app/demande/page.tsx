@@ -63,7 +63,6 @@ export default function NewRequestPage() {
               actions={(item) => (
                 <Button
                   variant="ghost"
-                  aria-label={`Retirer « ${item.title} »`}
                   onClick={async () => {
                     try {
                       setDraft(
@@ -76,7 +75,8 @@ export default function NewRequestPage() {
                     }
                   }}
                 >
-                  Retirer cet article
+                  {/* Nom lu : le texte visible, puis l'article visé (WCAG 2.5.3). */}
+                  Retirer cet article<span className="sr-only"> : {item.title}</span>
                 </Button>
               )}
             />
