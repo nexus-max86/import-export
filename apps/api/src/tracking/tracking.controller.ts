@@ -1,10 +1,24 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
 import {
   RouteTemplateSchema,
   ShipmentSchema,
   TrackingEventSchema,
   UpdateShipmentSchema,
   type CustomerParcelTracking,
+  type PublicOrderTracking,
+  type TrackingLinkInfo,
   type RouteTemplateInfo,
   type RouteTemplateInput,
   type ShipmentInfo,
@@ -14,13 +28,16 @@ import {
   type OrgShipmentPage,
   type OrgShipmentPageQuery,
 } from '@konzia/shared';
+import type { Request } from 'express';
 import { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types';
-import { Auth } from '../auth/decorators';
+import { Auth, Public } from '../auth/decorators';
+import { RateLimitService } from '../common/rate-limit.service';
 import { ZodBody } from '../common/zod-body.pipe';
 import { ForOrg, Org, type OrgContext } from '../tenancy/org-context';
 import { CustomerTrackingService } from './customer-tracking.service';
 import { ShipmentsService } from './shipments.service';
+import { TrackingLinksService } from './tracking-links.service';
 import { TrackingService } from './tracking.service';
 
 const ParcelIdsSchema = z.object({ parcelIds: z.array(z.uuid()).min(1).max(200) });
@@ -32,7 +49,53 @@ export class TrackingController {
     private readonly tracking: TrackingService,
     private readonly shipments: ShipmentsService,
     private readonly customer: CustomerTrackingService,
+    private readonly links: TrackingLinksService,
+    private readonly rateLimit: RateLimitService,
   ) {}
+
+  /** Page publique de suivi (R1) : sans session, par le jeton du lien envoyé sur WhatsApp. */
+  @Public()
+  @Get('track/:token')
+  async publicTracking(
+    @Req() req: Request,
+    @Param('token') token: string,
+  ): Promise<PublicOrderTracking> {
+    await this.rateLimit.consume(`track:${req.ip}`, 120, 600);
+    return this.links.view(token);
+  }
+
+  /** Commissionnaire : lien de suivi actif de la commande (ou null). */
+  @Get('org/orders/:id/tracking-link')
+  @ForOrg('order.view')
+  async trackingLink(
+    @Auth() auth: AuthContext,
+    @Org() org: OrgContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<{ link: TrackingLinkInfo | null }> {
+    return { link: await this.links.get(auth.userId, org, id) };
+  }
+
+  /** Crée le lien, ou le remplace par un nouveau (l'ancien cesse de fonctionner). */
+  @Post('org/orders/:id/tracking-link')
+  @ForOrg('order.status.update')
+  createTrackingLink(
+    @Auth() auth: AuthContext,
+    @Org() org: OrgContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<TrackingLinkInfo> {
+    return this.links.create(auth.userId, org, id);
+  }
+
+  @Delete('org/orders/:id/tracking-link')
+  @ForOrg('order.status.update')
+  @HttpCode(204)
+  revokeTrackingLink(
+    @Auth() auth: AuthContext,
+    @Org() org: OrgContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    return this.links.revoke(auth.userId, org, id);
+  }
 
   /** Client : tous ses colis, toutes commandes confondues (ses articles seulement). */
   @Get('parcels/mine')

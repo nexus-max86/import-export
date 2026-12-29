@@ -210,6 +210,35 @@ export interface CustomerParcelTracking {
   }[];
 }
 
+/** Jeton d'un lien de suivi sans compte : 32 caractères base64url (192 bits). */
+export const TRACKING_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32}$/;
+
+/** Lien de suivi sans compte d'une commande (retour terrain R1), vu par le commissionnaire. */
+export interface TrackingLinkInfo {
+  url: string;
+  createdAt: string;
+  /** Dernière ouverture par le client (à l'heure près). */
+  lastViewedAt: string | null;
+}
+
+/**
+ * Page publique de suivi d'une commande, ouverte depuis WhatsApp sans connexion : articles et
+ * étapes visibles du client, jamais de montant, de note interne ni de coordonnées du client.
+ */
+export interface PublicOrderTracking {
+  orderNumber: string;
+  status: OrderStatus;
+  createdAt: string;
+  organizationName: string;
+  organizationWhatsapp: string | null;
+  handoverConfirmedAt: string | null;
+  items: { description: string; quantity: number }[];
+  statusHistory: { status: OrderStatus; at: string }[];
+  parcels: (Omit<CustomerParcelTracking, 'items'> & {
+    items: { description: string; quantity: number }[];
+  })[];
+}
+
 /** Liste paginée des expéditions (espace professionnel). */
 export const ORG_SHIPMENT_TABS = ['planned', 'in_transit', 'arrived', 'cancelled', 'all'] as const;
 export type OrgShipmentTab = (typeof ORG_SHIPMENT_TABS)[number];

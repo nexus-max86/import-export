@@ -12,6 +12,9 @@ export const EVENT_LABELS: Record<string, string> = {
   adjustment_cancelled: 'Ajustement annulé',
   purchase_rule_changed: 'Règle d’achat modifiée',
   handover_confirmed: 'Remise confirmée (code du client vérifié)',
+  tracking_link_created: 'Lien de suivi créé',
+  tracking_link_renewed: 'Lien de suivi remplacé',
+  tracking_link_revoked: 'Lien de suivi désactivé',
 };
 
 export function OrderView({ order }: { order: OrderDetail }) {

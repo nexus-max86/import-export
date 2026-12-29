@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ORG_HEADER, type CustomerParcelTracking } from '@konzia/shared';
+import { ORG_HEADER, type CustomerParcelTracking, type PublicOrderTracking } from '@konzia/shared';
 import { useEffect, useState } from 'react';
 import { StatusPill } from '@/components/status-pill';
 import { Button, Card, Notice } from '@/components/ui';
@@ -32,7 +32,8 @@ export function ParcelTracking({
   p,
   withOrders = false,
 }: {
-  p: CustomerParcelTracking;
+  /** Colis du client connecté (avec ses commandes) ou de la page de suivi sans compte. */
+  p: CustomerParcelTracking | PublicOrderTracking['parcels'][number];
   withOrders?: boolean;
 }) {
   return (
@@ -51,7 +52,7 @@ export function ParcelTracking({
         {p.items.map((i, idx) => (
           <li key={idx}>
             {i.description} × {i.quantity}
-            {withOrders && (
+            {withOrders && 'orderId' in i && (
               <>
                 {' · '}
                 <Link
