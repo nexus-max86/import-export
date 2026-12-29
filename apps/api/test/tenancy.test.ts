@@ -109,6 +109,11 @@ describe('Isolation entre commissionnaires', () => {
         idempotencyKey: '00000000-0000-4000-8000-000000000001',
       })
       .expect(201);
+    // Un lien de suivi sans compte (R1) pour cette commande.
+    await a.agent
+      .post(`/api/org/orders/${accepted.body.orderId}/tracking-link`)
+      .set(...asOrg(orgA))
+      .expect(201);
     // Un achat fournisseur (coûts réels) avec sa preuve, sur fonds propres.
     await a.agent
       .put(`/api/org/orders/${accepted.body.orderId}/purchase-rule`, { rule: 'own_funds' })

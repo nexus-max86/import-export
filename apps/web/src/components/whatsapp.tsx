@@ -18,8 +18,17 @@ import { fmtAmount } from '@/lib/format';
 const linkClass =
   'inline-flex min-h-11 items-center justify-center rounded-lg bg-[#1f7a4d] px-4 font-semibold text-white';
 
-/** Commissionnaire : message prérempli selon l'étape (retour terrain R6), modifiable avant envoi. */
-export function OrgWhatsAppCard({ order }: { order: OrderDetail }) {
+/**
+ * Commissionnaire : message prérempli selon l'étape (retour terrain R6), modifiable avant envoi.
+ * Avec un lien de suivi actif (R1), c'est lui qui est envoyé : il s'ouvre sans compte.
+ */
+export function OrgWhatsAppCard({
+  order,
+  trackingUrl = null,
+}: {
+  order: OrderDetail;
+  trackingUrl?: string | null;
+}) {
   const remaining = Math.max(order.finalAmount - order.netPaid, 0);
   const [template, setTemplate] = useState<WhatsAppTemplate>(
     suggestedTemplate(order.status, remaining === 0),
@@ -38,9 +47,10 @@ export function OrgWhatsAppCard({ order }: { order: OrderDetail }) {
         order.currency,
       ),
       link:
-        order.customerHasAccount && typeof window !== 'undefined'
+        trackingUrl ??
+        (order.customerHasAccount && typeof window !== 'undefined'
           ? `${window.location.origin}/commandes/${order.id}`
-          : null,
+          : null),
     });
   const [text, setText] = useState(() => build(template));
   if (!order.contactWhatsapp) return null;

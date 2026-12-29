@@ -58,3 +58,73 @@ export async function receivedOrder(
   ).expect(201);
   return { id, robe: robe!, ecouteurs: ecouteurs! };
 }
+
+/** Client géré (sans compte) : demande saisie, accord WhatsApp, payé, acheté, reçu. */
+export async function managedReceivedOrder(
+  pro: Actor,
+  orgId: string,
+  fullName: string,
+  phone = '0812345678',
+) {
+  const asK = <T extends { set: (k: string, v: string) => T }>(req: T) => req.set(...asOrg(orgId));
+  const c = await asK(
+    pro.agent.post('/api/org/customers', { fullName, phoneWhatsapp: phone }),
+  ).expect(201);
+  const req = await asK(
+    pro.agent.post('/api/org/requests', {
+      orgCustomerId: c.body.id,
+      items: [{ source: 'manual', title: 'Chaussures de sécurité', quantity: 3 }],
+    }),
+  ).expect(201);
+  const q = await asK(pro.agent.post(`/api/org/requests/${req.body.id}/quote`)).expect(201);
+  await asK(
+    pro.agent.put(`/api/org/quotes/${q.body.id}/draft`, {
+      currency: 'USD',
+      validUntil: new Date(Date.now() + 86_400_000).toISOString(),
+      leadTimeMinDays: 7,
+      leadTimeMaxDays: 10,
+      lines: [
+        {
+          kind: 'product',
+          quoteRequestItemId: q.body.current.lines[0].quoteRequestItemId,
+          description: 'Chaussures de sécurité',
+          quantity: 3,
+          unitAmount: 2500,
+        },
+      ],
+    }),
+  ).expect(200);
+  const sent = await asK(pro.agent.post(`/api/org/quotes/${q.body.id}/send`)).expect(201);
+  const accepted = await asK(
+    pro.agent.post(`/api/org/quotes/${q.body.id}/accept-for-customer`, {
+      versionId: sent.body.current.id,
+      note: 'Accord par WhatsApp',
+    }),
+  ).expect(201);
+  const orderId = accepted.body.orderId as string;
+  await asK(
+    pro.agent.post(`/api/org/orders/${orderId}/payments`, {
+      method: 'cash',
+      amount: 7500,
+      currency: 'USD',
+      idempotencyKey: randomUUID(),
+    }),
+  ).expect(201);
+  const detail = await asK(pro.agent.get(`/api/org/orders/${orderId}`)).expect(200);
+  const itemId = detail.body.items[0].id as string;
+  const so = await asK(
+    pro.agent.post('/api/org/supplier-orders', {
+      storeName: 'Alibaba',
+      purchasedAt: new Date().toISOString(),
+      amount: 5000,
+      currency: 'USD',
+      items: [{ orderItemId: itemId, quantity: 3 }],
+    }),
+  ).expect(201);
+  await asK(
+    pro.agent.post(`/api/org/supplier-orders/${so.body.id}/receive`, {
+      items: [{ orderItemId: itemId, qtyReceived: 3 }],
+    }),
+  ).expect(201);
+  return { customerId: c.body.id as string, orderId, itemId };
+}

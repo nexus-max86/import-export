@@ -1,8 +1,7 @@
 import { PrismaClient } from '@konzia/db';
-import { randomUUID } from 'node:crypto';
 import { createTestApp, type TestContext } from './app';
 import { actor, addMember, approveOrg, asOrg, createOrg, type Actor } from './fixtures';
-import { receivedOrder } from './logistics-fixtures';
+import { managedReceivedOrder, receivedOrder } from './logistics-fixtures';
 
 /** Suivi côté client dans un colis partagé (EF-84) et exports CSV (ticket #22). */
 describe('Suivi client et exports', () => {
@@ -18,70 +17,6 @@ describe('Suivi client et exports', () => {
   let parcelId: string;
 
   const asK = <T extends { set: (k: string, v: string) => T }>(req: T) => req.set(...asOrg(orgK));
-
-  /** Client géré (sans compte) : demande saisie, accord WhatsApp, payé, acheté, reçu. */
-  async function managedOrder(fullName: string, phone = '0812345678') {
-    const c = await asK(
-      kaseba.agent.post('/api/org/customers', { fullName, phoneWhatsapp: phone }),
-    ).expect(201);
-    const req = await asK(
-      kaseba.agent.post('/api/org/requests', {
-        orgCustomerId: c.body.id,
-        items: [{ source: 'manual', title: 'Chaussures de sécurité', quantity: 3 }],
-      }),
-    ).expect(201);
-    const q = await asK(kaseba.agent.post(`/api/org/requests/${req.body.id}/quote`)).expect(201);
-    await asK(
-      kaseba.agent.put(`/api/org/quotes/${q.body.id}/draft`, {
-        currency: 'USD',
-        validUntil: new Date(Date.now() + 86_400_000).toISOString(),
-        leadTimeMinDays: 7,
-        leadTimeMaxDays: 10,
-        lines: [
-          {
-            kind: 'product',
-            quoteRequestItemId: q.body.current.lines[0].quoteRequestItemId,
-            description: 'Chaussures de sécurité',
-            quantity: 3,
-            unitAmount: 2500,
-          },
-        ],
-      }),
-    ).expect(200);
-    const sent = await asK(kaseba.agent.post(`/api/org/quotes/${q.body.id}/send`)).expect(201);
-    const accepted = await asK(
-      kaseba.agent.post(`/api/org/quotes/${q.body.id}/accept-for-customer`, {
-        versionId: sent.body.current.id,
-        note: 'Accord par WhatsApp',
-      }),
-    ).expect(201);
-    const orderId = accepted.body.orderId as string;
-    await asK(
-      kaseba.agent.post(`/api/org/orders/${orderId}/payments`, {
-        method: 'cash',
-        amount: 7500,
-        currency: 'USD',
-        idempotencyKey: randomUUID(),
-      }),
-    ).expect(201);
-    const detail = await asK(kaseba.agent.get(`/api/org/orders/${orderId}`)).expect(200);
-    const itemId = detail.body.items[0].id as string;
-    const so = await asK(
-      kaseba.agent.post('/api/org/supplier-orders', {
-        storeName: 'Alibaba',
-        purchasedAt: new Date().toISOString(),
-        amount: 5000,
-        currency: 'USD',
-        items: [{ orderItemId: itemId, quantity: 3 }],
-      }),
-    ).expect(201);
-    await asK(
-      kaseba.agent.post(`/api/org/supplier-orders/${so.body.id}/receive`, {
-        items: [{ orderItemId: itemId, qtyReceived: 3 }],
-      }),
-    ).expect(201);
-    return { customerId: c.body.id as string, orderId, itemId };
-  }
 
   const event = (body: object) =>
     asK(kaseba.agent.post(`/api/org/parcels/${parcelId}/events`, body)).expect(201);
@@ -111,7 +46,7 @@ describe('Suivi client et exports', () => {
     await addMember(t, orgK, vendeuse.userId, 'sales');
     ruth = await actor(t, 'Ruth');
     ruthOrder = await receivedOrder(t, kaseba, orgK, slugK, ruth);
-    patrick = await managedOrder('Patrick Mbuyi');
+    patrick = await managedReceivedOrder(kaseba, orgK, 'Patrick Mbuyi');
 
     // Un colis partagé : la robe de Ruth et les chaussures de Patrick.
     const p = await asK(kaseba.agent.post('/api/org/parcels', {})).expect(201);
@@ -204,7 +139,7 @@ describe('Suivi client et exports', () => {
 
   it('fusion à la réclamation : un client avec un paiement confirmé garde tout son historique', async () => {
     // Ruth a déjà une fiche (commande payée) ; le commissionnaire lui avait aussi créé une fiche gérée.
-    const other = await managedOrder('Ruth (WhatsApp)', '0997000000');
+    const other = await managedReceivedOrder(kaseba, orgK, 'Ruth (WhatsApp)', '0997000000');
     const link = await asK(
       kaseba.agent.post(`/api/org/customers/${other.customerId}/claim-link`),
     ).expect(201);
@@ -244,7 +179,7 @@ describe('Suivi client et exports', () => {
     });
 
     it('neutralise une formule glissée dans un nom de client', async () => {
-      await managedOrder('=HYPERLINK("http://evil")', '0819999999');
+      await managedReceivedOrder(kaseba, orgK, '=HYPERLINK("http://evil")', '0819999999');
       const res = await asK(kaseba.agent.get('/api/org/exports/orders.csv')).expect(200);
       expect(res.text).toContain(`"'=HYPERLINK(""http://evil"")"`);
     });

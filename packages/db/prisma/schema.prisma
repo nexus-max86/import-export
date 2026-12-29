@@ -788,8 +788,9 @@ model Order {
   adjustments OrderAdjustment[]
   payments    Payment[]
 
-  review       Review?
-  handoverCode OrderHandoverCode?
+  review        Review?
+  handoverCode  OrderHandoverCode?
+  trackingLinks OrderTrackingLink[]
 
   @@index([organizationId, status])
   @@index([customerUserId])
@@ -1369,6 +1370,28 @@ model OrderHandoverCode {
 
   @@index([organizationId])
   @@map("order_handover_codes")
+}
+
+/// Lien de suivi sans compte (retour terrain R1) : une page par commande, ouverte depuis WhatsApp.
+/// Un seul lien actif par commande ; un lien désactivé ne se réactive pas (nouveau lien).
+model OrderTrackingLink {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  orderId        String    @map("order_id") @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  /// 32 caractères base64url (192 bits), tirés au hasard par l'API.
+  token          String    @unique
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedBy      String?   @map("revoked_by") @db.Uuid
+  /// Dernière ouverture de la page publique (mise à jour au plus une fois par heure).
+  lastViewedAt   DateTime? @map("last_viewed_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "otl_order_fkey")
+
+  @@index([organizationId])
+  @@index([orderId])
+  @@map("order_tracking_links")
 }
 
 /// Tarifs publiés (R-10) : prix indicatif au kilo et délai par mode de transport, visibles sur

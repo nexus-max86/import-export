@@ -19,6 +19,7 @@ export default function robots(): MetadataRoute.Robots {
         '/demandes',
         '/notifications',
         '/litiges',
+        '/suivi',
         '/recherche',
         '/connexion',
         '/inscription',

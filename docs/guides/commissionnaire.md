@@ -92,6 +92,17 @@ Chaque client qui a un compte voit un **code de remise** sur sa commande. Au mom
 ### ⑨ Prévenir le client sur WhatsApp
 Sur chaque commande, **Écrire au client sur WhatsApp** : un message est déjà rédigé selon l'étape (rappel de paiement avec le reste dû, colis parti, colis arrivé…). Modifiez-le si besoin, puis **Ouvrir dans WhatsApp**.
 
+**Lien de suivi** : sur la commande, **Créer le lien de suivi**. Le client l'ouvre depuis WhatsApp, sans compte ni mot de passe. Il y voit :
+- ses articles ;
+- l'étape de la commande et de chaque colis ;
+- un bouton pour vous écrire.
+
+Il n'y voit jamais les prix, vos notes internes ni ses coordonnées. Une fois le lien créé, le message WhatsApp ci-dessus le contient : le client n'a plus besoin de vous demander « où est mon colis ».
+
+- **Ouvert par le client le …** vous indique qu'il l'a consulté.
+- **Remplacer le lien** ou **Désactiver le lien** : l'ancienne adresse cesse aussitôt de fonctionner, par exemple si le lien a été transféré à quelqu'un d'autre.
+- Le lien s'arrête seul pour une commande annulée, ou 30 jours après la fin de la commande.
+
 ---
 
 ## 3. Si un client signale un problème

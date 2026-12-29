@@ -9,6 +9,7 @@ import { OrgOrderActions } from '@/components/order-actions';
 import { OrderView } from '@/components/order-view';
 import { OrgOrderPayments } from '@/components/payments';
 import { OrderPurchases, PurchaseRuleCard } from '@/components/purchases';
+import { OrgTrackingLinkCard } from '@/components/tracking-link';
 import { OrgWhatsAppCard } from '@/components/whatsapp';
 import { ProNav } from '@/components/pro-nav';
 import { Notice } from '@/components/ui';
@@ -20,6 +21,7 @@ export default function ProOrderPage() {
   const org = useActiveOrg();
   const [order, setOrder] = useState<OrderDetail>();
   const [error, setError] = useState<string>();
+  const [trackingUrl, setTrackingUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!org) return;
     api<OrderDetail>(`/org/orders/${id}`, { org }).then(setOrder, (err: unknown) =>
@@ -39,7 +41,12 @@ export default function ProOrderPage() {
           <OrderView order={order} />
           <OrgOrderActions org={org} order={order} onChange={setOrder} />
           <OrgHandoverCard org={org} order={order} onChange={setOrder} />
-          <OrgWhatsAppCard key={`${order.status}-${order.netPaid}`} order={order} />
+          <OrgTrackingLinkCard org={org} order={order} onLink={setTrackingUrl} />
+          <OrgWhatsAppCard
+            key={`${order.status}-${order.netPaid}-${trackingUrl}`}
+            order={order}
+            trackingUrl={trackingUrl}
+          />
           <PurchaseRuleCard
             key={`${order.purchaseRule}-${order.depositBps}`}
             org={org}

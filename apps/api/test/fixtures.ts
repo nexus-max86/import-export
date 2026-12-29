@@ -40,7 +40,7 @@ export async function addMember(
   t: TestContext,
   orgId: string,
   userId: string,
-  role: 'sales' | 'owner' | 'accountant' | 'buyer' | 'logistics',
+  role: 'sales' | 'owner' | 'accountant' | 'buyer' | 'logistics' | 'courier',
 ) {
   return t.prisma.organizationMember.create({ data: { organizationId: orgId, userId, role } });
 }
