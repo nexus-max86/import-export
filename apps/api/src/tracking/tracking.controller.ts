@@ -60,7 +60,7 @@ export class TrackingController {
     @Req() req: Request,
     @Param('token') token: string,
   ): Promise<PublicOrderTracking> {
-    await this.rateLimit.consume(`track:${req.ip}`, 120, 600);
+    await this.rateLimit.consumeForIp(`track:${req.ip}`, 120, 600);
     return this.links.view(token);
   }
 

@@ -33,7 +33,10 @@ export default function ProHomePage() {
     void load();
   }, [load]);
 
-  /** Activité existante : vue générale ; activité tout juste créée : d'abord les clients. */
+  /**
+   * Activité existante : vue générale (livreur : ses remises) ; activité tout juste créée :
+   * d'abord les clients.
+   */
   function open(id: string, to = '/pro/vue-generale') {
     setActiveOrg(id);
     router.push(to);
@@ -74,7 +77,9 @@ export default function ProHomePage() {
             <li key={o.organizationId}>
               <button
                 type="button"
-                onClick={() => open(o.organizationId)}
+                onClick={() =>
+                  open(o.organizationId, o.role === 'courier' ? '/pro/remises' : undefined)
+                }
                 className="flex w-full flex-col items-start gap-1 rounded-2xl border border-line bg-surface px-5 py-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <span className="font-semibold">{o.name}</span>

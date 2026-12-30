@@ -51,7 +51,7 @@ export class AuthController {
   ): Promise<void> {
     // 30 par heure et par adresse : en RDC, les opérateurs mobiles font partager une même adresse
     // à beaucoup d'abonnés (une séance d'inscription en groupe ne doit pas être bloquée).
-    await this.rateLimit.consume(`register:${req.ip}`, 30, 3600);
+    await this.rateLimit.consumeForIp(`register:${req.ip}`, 30, 3600);
     await this.auth.register(body);
   }
 
@@ -77,7 +77,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
     @Body(new ZodBody(LoginSchema)) body: LoginInput,
   ): Promise<void> {
-    await this.rateLimit.consume(`login:ip:${req.ip}`, 30, 900);
+    await this.rateLimit.consumeForIp(`login:ip:${req.ip}`, 30, 900);
     await this.rateLimit.consume(`login:email:${body.email}`, 10, 900);
     const { token, expiresAt } = await this.auth.login(body, req.get('user-agent'), req.ip);
     res.cookie(SESSION_COOKIE, token, {
@@ -116,7 +116,7 @@ export class AuthController {
     @Req() req: Request,
     @Body(new ZodBody(ForgotPasswordSchema)) body: { email: string },
   ): Promise<void> {
-    await this.rateLimit.consume(`forgot:ip:${req.ip}`, 10, 3600);
+    await this.rateLimit.consumeForIp(`forgot:ip:${req.ip}`, 10, 3600);
     await this.rateLimit.consume(`forgot:email:${body.email}`, 3, 3600);
     await this.auth.requestPasswordReset(body.email);
   }

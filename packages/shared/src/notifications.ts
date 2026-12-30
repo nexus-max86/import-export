@@ -17,6 +17,7 @@ export const NOTIFICATION_TYPES = [
   'dispute_updated',
   'parcel_anomaly',
   'organization_status',
+  'receipt_confirmed',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -36,6 +37,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   dispute_updated: 'Litige mis à jour',
   parcel_anomaly: 'Problème sur un colis',
   organization_status: 'Décision sur votre activité',
+  receipt_confirmed: 'Réception confirmée par le client',
 };
 
 export const NOTIFICATION_CHANNELS = ['email', 'whatsapp'] as const;

@@ -20,6 +20,11 @@ const EnvSchema = z
     SESSION_IDLE_DAYS: z.coerce.number().int().min(1).max(90).default(14),
     /** Nombre de proxys de confiance devant l'API (Caddy en production = 1). */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+    /**
+     * Multiplie les limites de débit par adresse IP (inscription, connexion, lien de suivi).
+     * Réservé aux parcours de bout en bout, où tout vient de 127.0.0.1 ; interdit en production.
+     */
+    IP_RATE_LIMIT_FACTOR: z.coerce.number().int().min(1).max(100).default(1),
     EMAIL_TRANSPORT: z.enum(['fake', 'smtp']).default('fake'),
     SMTP_URL: z.string().optional(),
     EMAIL_FROM: z.string().default('Konzia <no-reply@konzia.app>'),
@@ -68,6 +73,13 @@ const EnvSchema = z
         code: 'custom',
         path: ['EMAIL_TRANSPORT'],
         message: "l'envoi factice d'e-mails est interdit en production.",
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.IP_RATE_LIMIT_FACTOR !== 1) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['IP_RATE_LIMIT_FACTOR'],
+        message: 'les limites par adresse IP ne peuvent pas être relâchées en production.',
       });
     }
     if (env.NODE_ENV === 'production' && env.PRODUCT_FETCHER === 'fake') {

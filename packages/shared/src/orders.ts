@@ -160,7 +160,12 @@ export interface OrderDetail extends OrderSummary {
    * remise n'est pas confirmée ; le commissionnaire ne le voit jamais (code toujours nul).
    * Nul pour un client géré, qui n'a pas de code.
    */
-  handover: { code: string | null; verifiedAt: string | null } | null;
+  handover: {
+    code: string | null;
+    verifiedAt: string | null;
+    /** Qui a confirmé : le code saisi à la remise, ou le client lui-même dans l'application. */
+    confirmedBy: 'code' | 'customer' | null;
+  } | null;
   /** Avis laissé sur cette commande (P1-4), s'il existe. */
   review: ReviewInfo | null;
 }
@@ -290,4 +295,25 @@ export interface OrgOrderPage {
   page: number;
   pageSize: number;
   counts: Record<OrgOrderTab, number>;
+}
+
+/**
+ * Écran des remises (livreur, logistique) : commandes arrivées au point de distribution, avec
+ * de quoi trouver le client et lui remettre ses articles. Jamais de montant.
+ */
+export interface HandoverTask {
+  orderId: string;
+  orderNumber: string;
+  status: OrderStatus;
+  customerName: string;
+  customerPhone: string | null;
+  city: string | null;
+  zone: string | null;
+  address: string | null;
+  landmark: string | null;
+  items: { description: string; quantity: number }[];
+  /** Faux pour un client géré (sans application) : pas de code, remise confirmée par l'équipe. */
+  hasCode: boolean;
+  confirmedAt: string | null;
+  confirmedBy: 'code' | 'customer' | null;
 }

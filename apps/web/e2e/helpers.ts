@@ -100,6 +100,17 @@ export function makeAdminInDb(email: string): void {
   ]);
 }
 
+/** Ajoute un membre à une organisation directement en base (l'invitation a son propre test). */
+export function addMemberInDb(email: string, orgId: string, role: string): void {
+  execFileSync('psql', [
+    DB,
+    '-qc',
+    `INSERT INTO organization_members (id, organization_id, user_id, role, updated_at)
+       SELECT gen_random_uuid(), '${orgId}', id, '${role}', now() FROM users
+        WHERE email = '${email.replace(/'/g, "''")}'`,
+  ]);
+}
+
 /** Code TOTP actuel (RFC 6238) pour une clé base32, comme l'application du téléphone. */
 export function totp(base32: string, offsetSteps = 0): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -279,4 +290,47 @@ export async function acceptedOrderViaApi(
   ).json()) as { orderId: string };
   await Promise.all([pro.dispose(), customer.dispose()]);
   return { orderId: accepted.orderId, orgId, slug, proEmail, email };
+}
+
+/**
+ * Commande payée et arrivée, prête à remettre : le commissionnaire encaisse le montant puis fait
+ * avancer la commande étape par étape (raccourci : achats et colis ont leurs propres parcours).
+ */
+export async function readyForHandoverViaApi(factory: APIRequest, orgName: string) {
+  const order = await acceptedOrderViaApi(factory, orgName);
+  const pro = await factory.newContext();
+  await pro.post(`${API}/api/auth/login`, {
+    headers: CSRF,
+    data: { email: order.proEmail, password: PASSWORD },
+  });
+  const h = { ...CSRF, 'x-konzia-org': order.orgId };
+  const detail = (await (
+    await pro.get(`${API}/api/org/orders/${order.orderId}`, { headers: h })
+  ).json()) as { finalAmount: number; currency: string };
+  const paid = await pro.post(`${API}/api/org/orders/${order.orderId}/payments`, {
+    headers: h,
+    data: {
+      method: 'cash',
+      amount: detail.finalAmount,
+      currency: detail.currency,
+      idempotencyKey: crypto.randomUUID(),
+    },
+  });
+  expect(paid.status(), await paid.text()).toBe(201);
+  for (const status of [
+    'purchasing',
+    'purchased',
+    'in_logistics',
+    'in_transit',
+    'at_distribution_point',
+    'ready_for_handover',
+  ]) {
+    const moved = await pro.post(`${API}/api/org/orders/${order.orderId}/status`, {
+      headers: h,
+      data: { status },
+    });
+    expect(moved.status(), await moved.text()).toBe(201);
+  }
+  await pro.dispose();
+  return order;
 }

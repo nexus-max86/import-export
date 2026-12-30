@@ -1,11 +1,24 @@
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type Redis from 'ioredis';
+import { ENV } from '../config/config.module';
+import type { Env } from '../config/env';
 import { REDIS } from '../redis/redis.module';
 
 /** Limitation de débit à fenêtre fixe, stockée dans Redis. */
 @Injectable()
 export class RateLimitService {
-  constructor(@Inject(REDIS) private readonly redis: Redis) {}
+  constructor(
+    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(ENV) private readonly env: Pick<Env, 'IP_RATE_LIMIT_FACTOR'>,
+  ) {}
+
+  /**
+   * Limite par adresse IP : comme `consume`, avec le facteur `IP_RATE_LIMIT_FACTOR` (1 en
+   * production) pour les parcours de bout en bout, qui viennent tous de la même adresse.
+   */
+  consumeForIp(key: string, limit: number, windowSeconds: number): Promise<void> {
+    return this.consume(key, limit * this.env.IP_RATE_LIMIT_FACTOR, windowSeconds);
+  }
 
   /** Lève 429 si `key` a dépassé `limit` appels dans la fenêtre de `windowSeconds`. */
   async consume(key: string, limit: number, windowSeconds: number): Promise<void> {
