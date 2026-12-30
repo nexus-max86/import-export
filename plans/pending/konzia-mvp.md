@@ -143,7 +143,7 @@ Validée quand : l'application tourne sur Hostinger en HTTPS, une sauvegarde a �
 | Taux de change | Saisis par l'admin, figés dans chaque devis | Simple, traçable |
 | Nom du produit | **Konzia** (remplace CargoLink) | Décision du propriétaire, 20/11 ; CargoLink trop proche de marques existantes |
 | E-mail transactionnel | Brevo via SMTP | Offre gratuite suffisante pour le pilote, SMTP standard donc remplaçable |
-| Versions des dépendances | Next 15.5, NestJS 11, Prisma 6, TS 5.9 (D6) | Lignes stables maîtrisées ; montée de version après le pilote |
+| Versions des dépendances | Next 15.5, NestJS 11, Prisma 6, TS 5.9 (D6) | Lignes stables maîtrisées ; montée de version après le pilote. Audit du 30/12/2026 : aucune vulnérabilité connue dans les dépendances de production ; 9 modérées restent dans les outils de développement (vitest 3, glob et minimatch de `@nestjs/cli` et `typescript-eslint`), corrigées seulement par des versions majeures exclues par D6 |
 | Deux connexions PostgreSQL | Propriétaire (auth, amorçage, admin audité) + `konzia_app` sous RLS (tout le métier) | Les opérations sans utilisateur (session par jeton, invitation) ne peuvent pas passer par la RLS |
 | Vérification des commissionnaires | RCCM **et** pièce d'identité du responsable | Retour terrain (R5), décision du 21/11 |
 | Paiements | Acomptes, paiements partiels, soldes « qui doit combien » ; règle d'achat par commande (tout payé / acompte / fonds propres), tracée | Retour terrain (R2, R3), décision du 21/11 |
